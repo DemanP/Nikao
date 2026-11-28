@@ -66,9 +66,10 @@ def write_data(address: int, value: int) -> None:
     if address >= DATA_SIZE:
         # set_error(f"Memori ad'res' {address} is tu big, maks memori ad'res' is {MEMORY_SIZE - 1}")
         return
-    elif value > MAX_VALUE:
-        # set_error(f"Value {value} is tu big, maks valju is {MAX_VALUE}")
-        return
+    # elif value > MAX_VALUE:
+    #     # set_error(f"Value {value} is tu big, maks valju is {MAX_VALUE}")
+    #     return
+    value = value % (MAX_VALUE + 1)
     MEMORY[global_data_address(address)] = value
 def read_data(address: int) -> int:
     if address >= DATA_SIZE:
@@ -106,10 +107,11 @@ def get_program_pointer() -> int:
     return MEMORY[R_PROGRAM_POINTER]
 def set_program_pointer(address: int) -> None:
     global program_running
-    MEMORY[R_PROGRAM_POINTER] = address
-    if MEMORY[R_PROGRAM_POINTER] >= PROGRAM_SIZE:
+    if address >= PROGRAM_SIZE:
         program_running = False
         MEMORY[R_PROGRAM_POINTER] = PROGRAM_SIZE - 1
+    else:
+        MEMORY[R_PROGRAM_POINTER] = address
 def increment_program_pointer() -> None:
     set_program_pointer(get_program_pointer() + 1)
 

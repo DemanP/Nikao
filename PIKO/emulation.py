@@ -1,11 +1,16 @@
 import pio as PIO
-import os, sys, time
+import os, sys, time, msvcrt
 import colors as CS
+
+# returns string of a last pressed/hold key
+def fetch_key() -> str:
+    return chr(ord(msvcrt.getch())) if msvcrt.kbhit() else ''
 
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
 # -- EXECUTION --
 PROGRAM_OFFSET_DEFAULT: int = 0x10
+stop_key: str = 'e'
 
 running: bool = True
 labels: dict[str, int] = {}
@@ -95,7 +100,6 @@ def combine_text_horizontally(left: str, right: str, left_max_length: int) -> st
             left_length: int = len(left_line)
             for color in CS.ALL_COLORS:
                 if color in left_line:
-                    # o = len(color)
                     left_length -= (len(color)) * left_line.count(color)
             combined += left_line
             combined += " " * (left_max_length - left_length)
@@ -165,7 +169,7 @@ def get_bytearray_interface(ba: bytearray, start: int, end: int, mode: int = 0, 
         if mode == 0:
             value_text = "{0:{width}}".format(value_text, width=value_width)
         elif mode == 1:
-            value_text = hex(value)[2:].zfill(2).upper()
+            value_text = "x" + hex(value)[2:].zfill(2).upper()
             value_text = "{0:{width}}".format(value_text, width=value_width)
         elif mode == 2:
             if value < MAX_EMPTY_SYMBOL_VALUE:
@@ -431,12 +435,17 @@ def exec_command(command: str) -> None:
         if len(args):
             clean_mode = args
         if "d" in clean_mode:
-            # PIO.reset_memory()
             PIO.MEMORY[PIO.R_DATA_OFFSET] = 0
+            for i in range(PIO.DATA_SIZE):
+                PIO.write_data(i, 0)
         if "p" in clean_mode:
             PIO.MEMORY[PIO.R_PROGRAM_OFFSET] = PROGRAM_OFFSET_DEFAULT
-            PIO.MEMORY[PIO.R_PROGRAM_POINTER] = 0
-            # PIO.reset_program()
+
+            PIO.set_program_pointer(0)
+            for i in range(PIO.DATA_SIZE):
+                PIO.write_program(0)
+                PIO.increment_program_pointer()
+            PIO.set_program_pointer(0)
         if "l" in clean_mode:
             labels.clear()
     elif command in ("-e", "--eksekjut"):
@@ -444,6 +453,8 @@ def exec_command(command: str) -> None:
             wait_time = float(args[0])
         except:
             wait_time = MIN_WAIT_TIME
+        if not wait_time:
+            print(f"Pres \"{stop_key.upper()}\" tu stop")
         PIO.program_running = True
     elif command in ("-p", "--pojnter"):
         address: int = 0
@@ -453,7 +464,7 @@ def exec_command(command: str) -> None:
                 address = labels[address_arg]
             else:
                 address = get_value(address_arg)
-        PIO.MEMORY[PIO.R_PROGRAM_POINTER] = address
+        PIO.set_program_pointer(address)
     elif command in ("-s", "--sejv"):
         file_name: str = args[0]
         code: str = program_to_piko()
@@ -467,12 +478,18 @@ def console() -> None:
     while running:
         # if program is running
         while PIO.program_running:
+
             PIO.exec_current_instruction()
             if error:
                 PIO.program_running = False
             elif wait_time:
                 refresh()
+                print(f"Pres \"{stop_key.upper()}\" tu stop")
                 time.sleep(wait_time)
+
+            input_key: str = fetch_key()
+            if input_key == stop_key:
+                PIO.program_running = False
 
         # and this all is live writing and executing the program
         refresh()
