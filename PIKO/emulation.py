@@ -4,27 +4,28 @@ import colors as CS
 
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
+# -- EXECUTION --
+PROGRAM_OFFSET_DEFAULT: int = 0x10
 
+running: bool = True
+labels: dict[str, int] = {}
 MIN_WAIT_TIME: float = 1 / 60
 wait_time: float = MIN_WAIT_TIME
 
+# -- SYNTAX --
 COMMENT_SYMBOL: str = "!"
 VALUE_SYMBOL:   str = "#"
 BINARY_SYMBOL:  str = "b"
 HEX_SYMBOL:     str = "x"
 
-# Display Modes:
+# -- DISPLAY MODES --
 # 0 - decimal (default)
 # 1 - hex
 # 2 - ASCII character
 display_mode: int = 0
 display_mode_names: list[str] = ["dehimal", "xeks", "tekst"]
 
-
-# console/emulator
-running: bool = True
-labels: dict[str, int] = {}
-
+# -- INFORMATION --
 error: str = ""
 help_info: str =\
 f'''
@@ -39,10 +40,10 @@ Emulejwn ty komand:
     Ty fleg:
         -w  = wov fyl ty instrakwn
     Eksampl: -f test.piko 1 -w
--k | --klir <ty mod>                - klir data
+-k | --klir <ty mod>                - klir
     Ty mod:
         -k   = klir ol
-        -k m = klir memori
+        -k d = klir data
         -k p = klir program
         -k l = klir ty lejbel
     Eksampl: -k m l <= klir memori to ty lejbel
@@ -80,17 +81,21 @@ def set_error(error_text: str) -> None:
     global error
     error = error_text
 
+# -- DISPLAYING INFO --
 def clear_screen() -> None:
     os.system("cls")
 def refresh() -> None:
     clear_screen()
     print("-- PIKO Emulejwn --")
 
-    print(f"[MEMORI | {PIO.MEMORY_SIZE} ty byt]", end=" ")
-    print(f"[Displej mod: {display_mode_names[display_mode]}]")
-    print_memory()
+    print(f"[TY REQISTER | {PIO.REGISTERS_COUNT}]")
+    print_registers()
 
-    print(f"[PROGRAM | {PIO.PROGRAM_SIZE} ty byt]")
+    print(f"[DATA BLOK | {PIO.MEMORY[PIO.R_DATA_OFFSET]} ofset | {PIO.DATA_SIZE} ty byt]", end=" ")
+    print(f"[Displej mod: {display_mode_names[display_mode]}]")
+    print_data()
+
+    print(f"[PROGRAM BLOK | {PIO.MEMORY[PIO.R_PROGRAM_OFFSET]} ofset | {PIO.PROGRAM_SIZE} ty byt]")
     print_program()
 
     if len(labels):
@@ -132,47 +137,71 @@ def print_bytearray(ba: bytearray, start: int, end: int, mode: int = 0, highligh
                 value_text = ' '
             else:
                 value_text = chr(value)
-        
+
+        current_highlights: list[str] = []
         if index in highlights:
+            current_highlights = highlights[index]
+        elif -1 in highlights:
+            current_highlights = highlights[-1]
+        if len(current_highlights):
             value_text_copy = value_text
             value_text = ""
             for char_index, char in enumerate(value_text_copy):
-                highlight_index: int = int(char_index / len(value_text_copy) * len(highlights[index]))
-                value_text += highlights[index][highlight_index]
+                highlight_index: int = int(char_index / len(value_text_copy) * len(current_highlights))
+                value_text += current_highlights[highlight_index]
                 value_text += char
             value_text += CS.cReset
-            # value_text = highlights[index][0] + value_text + CS.cReset
         
         print(value_text, end = "")
         if (index - start) % line_length == line_length - 1:
             print("│")
             start_line = True
-    print("└" + line + "┘")
+    
     if (end - start) % line_length != 0:
         print()
-def print_memory() -> None:
-    highlights: dict[int, list[str]] = {}
-    for i in range(0x70, 0x7F + 1):
-        highlights[i] = [CS.cRegister]
-
-    end: int = PIO.MEMORY_SIZE
-    if display_mode == 2:
-        end -= 16
-    print_bytearray(PIO.memory, 0, end, mode = display_mode, highlights = highlights)
-def print_program() -> None:
-    highlights: dict[int, list[str]] = { PIO.program_pointer: [CS.cHighlight] }
-
-    if PIO.program_write_pointer not in highlights:
-        highlights[PIO.program_write_pointer] = []
-    highlights[PIO.program_write_pointer].append(CS.cRegister)
+    print("└" + line + "┘")
+def print_registers() -> None:
+    highlights: dict[int, list[str]] = {
+        -1: [CS.cRegister]
+    }
+    print_bytearray(
+        PIO.MEMORY,
+        PIO.R_0,
+        PIO.R_0 + PIO.REGISTERS_COUNT,
+        mode = display_mode,
+        highlights = highlights
+    )
+def print_data() -> None:
+    # end: int = PIO.MEMORY_SIZE
+    # if display_mode == 2:
+    #     end -= 16
     
-    for i, label in enumerate(labels):
-        label_address: int = labels[label]
-        if label_address not in highlights:
-            highlights[label_address] = []
-        highlights[label_address].append(CS.cLabels[i % len(CS.cLabels)])
-    print_bytearray(PIO.program, 0, PIO.PROGRAM_SIZE, mode = 1, highlights = highlights)
+    print_bytearray(
+        PIO.MEMORY,
+        PIO.global_data_address(0),
+        PIO.global_data_address(PIO.DATA_SIZE),
+        mode = display_mode
+    )
+def print_program() -> None:
+    highlights: dict[int, list[str]] = {
+        (PIO.global_program_address(PIO.MEMORY[PIO.R_PROGRAM_POINTER])): [CS.cHighlight]
+    }
+    
+    # for i, label in enumerate(labels):
+    #     label_address: int = labels[label]
+    #     if label_address not in highlights:
+    #         highlights[label_address] = []
+    #     highlights[label_address].append(CS.cLabels[i % len(CS.cLabels)])
 
+    print_bytearray(
+        PIO.MEMORY,
+        PIO.global_program_address(0),
+        PIO.global_program_address(PIO.PROGRAM_SIZE),
+        mode = 1, # print program in hex mode
+        highlights = highlights
+    )
+
+# -- PARSING PIKO --
 def get_value(code: str) -> int:
     if code.startswith(VALUE_SYMBOL):
         code = code[1:]
@@ -240,12 +269,13 @@ def parse_instruction(instruction: str, write: bool = True) -> bool:
             codes.append(get_value(arg))
 
     if write:
-        # write byte codes into program data
+        # write byte codes into program memory
         for code in codes:
-            PIO.write_program(PIO.program_write_pointer, code)
-            PIO.program_write_pointer += 1
+            # PIO.write_program(PIO.R_PROGRAM_POINTER, code)
+            PIO.write_program(code)
+            PIO.increment_program_pointer()
         if len(codes) - 1 < PIO.MIN_ARGS:
-            PIO.program_write_pointer += PIO.MIN_ARGS - len(codes) + 1
+            PIO.MEMORY[PIO.R_PROGRAM_POINTER] += PIO.MIN_ARGS - len(codes) + 1
     
     return True
 def parse_text(text: str) -> int:
@@ -254,7 +284,7 @@ def parse_text(text: str) -> int:
         cleaned_code += remove_comment(line) + "\n"
 
     analyzed_code: str = ""
-    program_address: int = PIO.program_write_pointer
+    program_address: int = PIO.get_program_pointer()
     for line in cleaned_code.splitlines():
         if line.isspace() or line == "":
             continue
@@ -267,10 +297,12 @@ def parse_text(text: str) -> int:
 
     # parse the instructions
     line_index: int = 0
+    program_pointer: int = PIO.get_program_pointer()
     for line in analyzed_code.splitlines():
         if not parse_instruction(line):
             return line_index
         line_index += 1
+    PIO.set_program_pointer(program_pointer)
     
     PIO.program_running = True
 
@@ -334,6 +366,7 @@ def program_to_piko() -> str:
     
     return code
 
+# -- CONSOLE --
 def exec_command(command: str) -> None:
     global wait_time
     command, *args = command.split()
@@ -357,13 +390,16 @@ def exec_command(command: str) -> None:
             wait_time = MIN_WAIT_TIME
         parse_file(file_name, "-w" in args)
     elif command in ("-k", "--klir"):
-        clean_mode: list[str] = ["m", "p", "l"] # default clean mode is cleaning all
+        clean_mode: list[str] = ["d", "p", "l"] # default clean mode is cleaning all
         if len(args):
             clean_mode = args
-        if "m" in clean_mode:
-            PIO.reset_memory()
+        if "d" in clean_mode:
+            # PIO.reset_memory()
+            PIO.MEMORY[PIO.R_DATA_OFFSET] = 0
         if "p" in clean_mode:
-            PIO.reset_program()
+            PIO.MEMORY[PIO.R_PROGRAM_OFFSET] = PROGRAM_OFFSET_DEFAULT
+            PIO.MEMORY[PIO.R_PROGRAM_POINTER] = 0
+            # PIO.reset_program()
         if "l" in clean_mode:
             labels.clear()
     elif command in ("-e", "--eksekjut"):
@@ -380,8 +416,7 @@ def exec_command(command: str) -> None:
                 address = labels[address_arg]
             else:
                 address = get_value(address_arg)
-        PIO.program_pointer = address
-        PIO.program_write_pointer = address
+        PIO.MEMORY[PIO.R_PROGRAM_POINTER] = address
     elif command in ("-s", "--sejv"):
         file_name: str = args[0]
         code: str = program_to_piko()
@@ -409,22 +444,34 @@ def console() -> None:
         
         if instruction == "" or instruction.isspace():
             PIO.exec_current_instruction()
-            PIO.program_write_pointer = PIO.program_pointer
+            # PIO.program_write_pointer = PIO.R_PROGRAM_POINTER
         elif instruction.startswith("-"):
             exec_command(instruction)
         else:
-            _, added_label = analyze_instruction(instruction, PIO.program_write_pointer)
+            _, added_label = analyze_instruction(instruction, PIO.get_program_pointer())
             if added_label:
                 continue
 
             if parse_instruction(instruction):
                 PIO.exec_current_instruction()
 
+# -- SETUP --
+def setup_PIO() -> None:
+    PIO.MEMORY[PIO.R_DATA_OFFSET] = 0
+    PIO.MEMORY[PIO.R_PROGRAM_OFFSET] = PROGRAM_OFFSET_DEFAULT
+    PIO.MEMORY[PIO.R_PROGRAM_POINTER] = 0
+
+
+
 def main() -> None:
+    setup_PIO()
+
+    # parse PIKO file if it was given as an argument for this Python file
     if len(sys.argv) > 1:
         global wait_time
         wait_time = MIN_WAIT_TIME
         parse_file(sys.argv[1])
+    
     console()
 
 if __name__ == "__main__":

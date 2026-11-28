@@ -14,11 +14,13 @@ Emulation commands:
     Flags:
         -w  = show file contents/instructions
     Example: -f test.piko 1
--k | --klir <modes>                 - clear data
-    Examples:
-        -k (clear all)
-        -k m (clear memory)
-        -k p (clear program)
+-k | --klir <modes>                 - clear
+    Modes:
+        -k    = clear all
+        -k d  = clear data
+        -k p  = clear program
+        -k l  = clear labels
+    Example: -k d l <= clear data and labels
 -p | --pojnt <program address>      - move program pointer to program address
     Examples:
         -p xAE
@@ -62,10 +64,10 @@ Emulejwn ty komand:
     Ty fleg:
         -w  = wov fyl ty instrakwn
     Eksampl: -f test.piko 1 -w
--k | --klir <ty mod>                - klir data
+-k | --klir <ty mod>                - klir
     Ty mod:
         -k   = klir ol
-        -k m = klir memori
+        -k d = klir data
         -k p = klir program
         -k l = klir ty lejbel
     Eksampl: -k m l <= klir memori to ty lejbel

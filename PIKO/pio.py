@@ -4,34 +4,39 @@ This is the file for PIO emulation only.
 It includes execution of instructions written in the program and ability to change both MEMORY and program data.
 '''
 
+# -- MEMORY Variables --
 MAX_VALUE: int = 255
-MEMORY_LINE: int = 16
-MEMORY_SIZE: int = MEMORY_LINE * 7
-MEMORY_FULL: int = 1 + MEMORY_SIZE * MAX_VALUE
+LINE_SIZE: int = 16
+BLOCK_SIZE: int = LINE_SIZE * 7
+MEMORY_SIZE: int = BLOCK_SIZE * (MAX_VALUE + 1)
+MEMORY: bytearray = bytearray(MEMORY_SIZE)
 
-# Easy references for registries and memory
-MEMORY: bytearray = bytearray(MEMORY_FULL)
-R_0 = MEMORY[0]
-R_1 = MEMORY[1]
-R_CODE_POINTER = MEMORY[2]
-R_CODE_OFFSET = MEMORY[3]
-R_4 = MEMORY[4]
-R_MEMORY_OFFSET = MEMORY[5]
-R_6 = MEMORY[6]
-R_7 = MEMORY[7]
-R_8 = MEMORY[8]
-R_9 = MEMORY[9]
-R_A = MEMORY[10]
-R_B = MEMORY[11]
-R_C = MEMORY[12]
-R_D = MEMORY[13]
-R_E = MEMORY[14]
-R_F = MEMORY[15]
+# -- {DATA} and PROGRAM Variables --
+DATA_SIZE:    int = BLOCK_SIZE
+PROGRAM_SIZE: int = LINE_SIZE * 16
+
+# -- REGISTERS --
+REGISTERS_COUNT: int = 16
+R_0:               int = 0x00
+R_1:               int = 0x01
+R_PROGRAM_POINTER: int = 0x02
+R_PROGRAM_OFFSET:  int = 0x03
+R_4:               int = 0x04
+R_DATA_OFFSET:     int = 0x05
+R_6:               int = 0x06
+R_7:               int = 0x07
+R_8:               int = 0x08
+R_9:               int = 0x09
+R_A:               int = 0x0A
+R_B:               int = 0x0B
+R_C:               int = 0x0C
+R_D:               int = 0x0D
+R_E:               int = 0x0E
+R_F:               int = 0x0F
 
 
 MIN_ARGS: int = 2
 
-PROGRAM_SIZE: int = 256
 
 program_running: bool = False  # TODO move to flags once flag registry is set
 
@@ -50,54 +55,63 @@ for i in instruction_names:
     instruction_codes[instruction_names[i]] = i
 
 
-# -- MEMORY Management --
-def write_memory(address: int, value: int) -> None:
-    if address >= MEMORY_SIZE:
+# -- GENERAL Address Management --
+def global_address(block: int, block_size: int, local_address: int) -> int:
+    return REGISTERS_COUNT + block * block_size + local_address
+
+# -- DATA Management --
+def global_data_address(local_address: int) -> int:
+    return global_address(MEMORY[R_DATA_OFFSET], DATA_SIZE, local_address)
+def write_data(address: int, value: int) -> None:
+    if address >= DATA_SIZE:
         # set_error(f"Memori ad'res' {address} is tu big, maks memori ad'res' is {MEMORY_SIZE - 1}")
         return
     elif value > MAX_VALUE:
         # set_error(f"Value {value} is tu big, maks valju is {MAX_VALUE}")
         return
-    MEMORY[16 + MEMORY_SIZE*R_MEMORY_OFFSET + address] = value
-def read_memory(address: int) -> int:
-    if address >= MEMORY_SIZE:
+    MEMORY[global_data_address(address)] = value
+def read_data(address: int) -> int:
+    if address >= DATA_SIZE:
         # set_error(f"Memori ad'res' {address} is tu big, maks memori ad'res' is {MEMORY_SIZE - 1}")
         return 0
-    return MEMORY[16 + MEMORY_SIZE*R_MEMORY_OFFSET * address]
+    return MEMORY[global_data_address(address)]
 def reset_memory() -> None:
     return
 #    global MEMORY
-#    MEMORY = bytearray(MEMORY_FULL)  # please don't use this actually, i think it might work a bit different than you assume it does, will definitely break registries
+#    MEMORY = bytearray(MEMORY_SIZE)  # please don't use this actually, i think it might work a bit different than you assume it does, will definitely break registries
 
 
 
 # -- Program Management --
+def global_program_address(local_address: int) -> int:
+    return global_address(MEMORY[R_PROGRAM_OFFSET], PROGRAM_SIZE, local_address)
 def write_program(value: int) -> None:
     if value > MAX_VALUE:
         return
-    elif 16 + MEMORY_SIZE*R_CODE_POINTER + R_CODE_POINTER > MEMORY_FULL:
+    elif global_program_address(MEMORY[R_PROGRAM_POINTER]) > MEMORY_SIZE:
         return
-    MEMORY[16 + MEMORY_SIZE*R_CODE_POINTER + R_CODE_POINTER] = value
+    MEMORY[global_program_address(MEMORY[R_PROGRAM_POINTER])] = value
 def read_program() -> int:
-    if 16 + MEMORY_SIZE*R_CODE_POINTER + R_CODE_POINTER > MEMORY_FULL:
+    if global_program_address(MEMORY[R_PROGRAM_POINTER]) > MEMORY_SIZE:
         return  # TODO fix return
-    return MEMORY[16 + MEMORY_SIZE*R_CODE_POINTER + R_CODE_POINTER]
+    return MEMORY[global_program_address(MEMORY[R_PROGRAM_POINTER])]
 def reset_program() -> None:
     return  # please also don't use this
-#    global MEMORY, R_CODE_POINTER
+#    global MEMORY, R_PROGRAM_POINTER
 #    program = bytearray(PROGRAM_SIZE)
-#    R_CODE_POINTER = 0
+#    R_PROGRAM_POINTER = 0
 
-
+# -- REGISTERS Management
+def get_program_pointer() -> int:
+    return MEMORY[R_PROGRAM_POINTER]
 def set_program_pointer(address: int) -> None:
-    global R_CODE_POINTER, program_running
-    R_CODE_POINTER = address
-    if R_CODE_POINTER >= PROGRAM_SIZE:
+    global program_running
+    MEMORY[R_PROGRAM_POINTER] = address
+    if MEMORY[R_PROGRAM_POINTER] >= PROGRAM_SIZE:
         program_running = False
-        R_CODE_POINTER = PROGRAM_SIZE - 1
-
+        MEMORY[R_PROGRAM_POINTER] = PROGRAM_SIZE - 1
 def increment_program_pointer() -> None:
-    set_program_pointer(R_CODE_POINTER + 1)
+    set_program_pointer(get_program_pointer() + 1)
 
 
 # -- Instruction execution --
@@ -106,7 +120,7 @@ def parse_address(address: int) -> int:
         address = address & 0b10001111  # keeps registry index and index/value bit
     if address & 0b10000000 != 0:
         address = address & 0b01111111
-        address = read_memory(address)
+        address = read_data(address)
     return address
 def exec_instruction(instruction_code: int, args: list[int]) -> None:
 
@@ -114,53 +128,50 @@ def exec_instruction(instruction_code: int, args: list[int]) -> None:
     instruction: str = instruction_names[instruction_code]
     address: int = parse_address(args[0])
     
-    if address >= MEMORY_SIZE:
-        # set_error(f"Ad'res' {address} not alavd. Max ad'res' is {MEMORY_SIZE - 1}")
+    if address >= DATA_SIZE:
+        # set_error(f"Ad'res' {address} not alavd. Max ad'res' is {DATA_SIZE - 1}")
         return
     
     # -- Storing Data --
     if instruction == "stor":
         value: int = args[1]
-        write_memory(address, value)
+        write_data(address, value)
     elif instruction == "strr":
-        address = read_memory(address)
+        address = read_data(address)
         # hex_address: str = hex(address)[2:]
         # if hex_address[0] == "f": # all F_ addresses are registers
         value: int = parse_address(args[1])
-        write_memory(address, value)
+        write_data(address, value)
     elif instruction == "copi":
         copy_from_address: int = parse_address(args[1])
-        write_memory(address, read_memory(copy_from_address))
+        write_data(address, read_data(copy_from_address))
     elif instruction == "tkst":
         characters: list[int] = args[1:]
         for i in range(len(characters)):
-            write_memory(address + i, characters[i])
+            write_data(address + i, characters[i])
     
     # -- Addresses --
     elif instruction == "qump":
-        global R_CODE_POINTER
         condition_address: int = parse_address(args[1])
-        if not read_memory(condition_address):
-            R_CODE_POINTER = address # jump to the address
+        if not read_data(condition_address):
+            MEMORY[R_PROGRAM_POINTER] = address # jump to the address
 
     # -- Value Manipulations --
     elif instruction == "inkr":
-        write_memory(address, read_memory(address) + 1)
+        write_data(address, read_data(address) + 1)
     elif instruction == "ksor":
         value: int = args[1]
-        value = read_memory(address) ^ value
-        write_memory(address, value)
+        value = read_data(address) ^ value
+        write_data(address, value)
     
     # -- Other --
     elif instruction == "pauz":
         global program_running
         program_running = False
 def exec_current_instruction() -> None:
-    global R_CODE_POINTER
-
     instruction_code: int = read_program()
-    args: list[int] = []
     increment_program_pointer()
+    args: list[int] = []
     if instruction_names[instruction_code] == "tkst":
         address: int = read_program()
         args.append(address)
