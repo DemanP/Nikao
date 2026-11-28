@@ -84,19 +84,52 @@ def set_error(error_text: str) -> None:
 # -- DISPLAYING INFO --
 def clear_screen() -> None:
     os.system("cls")
+def combine_text_horizontally(left: str, right: str, left_max_length: int) -> str:
+    combined: str = ""
+    left_lines: list[str] = left.splitlines()
+    right_lines: list[str] = right.splitlines()
+    combined_lines_count: int = max(len(left_lines), len(right_lines))
+    for line_index in range(combined_lines_count):
+        if line_index < len(left_lines):
+            left_line: str = left_lines[line_index]
+            left_length: int = len(left_line)
+            for color in CS.ALL_COLORS:
+                if color in left_line:
+                    # o = len(color)
+                    left_length -= (len(color)) * left_line.count(color)
+            combined += left_line
+            combined += " " * (left_max_length - left_length)
+        else:
+            combined += " " * left_max_length
+
+        if line_index < len(right_lines):
+            combined += right_lines[line_index]
+        combined += '\n'
+    
+    return combined
+
 def refresh() -> None:
     clear_screen()
     print("-- PIKO Emulejwn --")
 
-    print(f"[TY REQISTER | {PIO.REGISTERS_COUNT}]")
-    print_registers()
+    registers_interface: str = ""
+    registers_interface += f"[TY REQISTER | {PIO.REGISTERS_COUNT}]\n"
+    registers_interface += get_registers_interface()
 
-    print(f"[DATA BLOK | {PIO.MEMORY[PIO.R_DATA_OFFSET]} ofset | {PIO.DATA_SIZE} ty byt]", end=" ")
-    print(f"[Displej mod: {display_mode_names[display_mode]}]")
-    print_data()
+    data_interface: str = ""
+    data_interface += f"[DATA BLOK | {PIO.MEMORY[PIO.R_DATA_OFFSET]} ofset | {PIO.DATA_SIZE} ty byt]"
+    data_interface += f"[Displej mod: {display_mode_names[display_mode]}]\n"
+    data_interface += get_data_interface()
 
-    print(f"[PROGRAM BLOK | {PIO.MEMORY[PIO.R_PROGRAM_OFFSET]} ofset | {PIO.PROGRAM_SIZE} ty byt]")
-    print_program()
+    program_interface: str = ""
+    program_interface += f"[PROGRAM BLOK | {PIO.MEMORY[PIO.R_PROGRAM_OFFSET]} ofset | {PIO.PROGRAM_SIZE} ty byt]\n"
+    program_interface += get_program_interface()
+
+    print(combine_text_horizontally(
+        registers_interface + data_interface,
+        program_interface,
+        (PIO.LINE_SIZE + 4) * 4
+    ))
 
     if len(labels):
         print()
@@ -110,7 +143,9 @@ def refresh() -> None:
         print()
         print(f"{CS.cError}{error}{CS.cReset}")
         set_error("")
-def print_bytearray(ba: bytearray, start: int, end: int, mode: int = 0, highlights: dict[int, list[str]] = {}) -> None:
+def get_bytearray_interface(ba: bytearray, start: int, end: int, mode: int = 0, highlights: dict[int, list[str]] = {}) -> None:
+    interface: str = ""
+    
     MAX_EMPTY_SYMBOL_VALUE: int = 32
     line_length: int = 16
     value_width: int = 4
@@ -120,10 +155,10 @@ def print_bytearray(ba: bytearray, start: int, end: int, mode: int = 0, highligh
     line: str = "─" * line_length * value_width
 
     start_line: bool = True
-    print("┌" + line + "┐")
+    interface += "┌" + line + "┐\n"
     for index in range(start, end):
         if start_line:
-            print("│", end="")
+            interface += "│"
             start_line = False
         value: int = ba[index]
         value_text: str = str(value)
@@ -152,48 +187,50 @@ def print_bytearray(ba: bytearray, start: int, end: int, mode: int = 0, highligh
                 value_text += char
             value_text += CS.cReset
         
-        print(value_text, end = "")
+        interface += value_text
         if (index - start) % line_length == line_length - 1:
-            print("│")
+            interface += "│\n"
             start_line = True
     
     if (end - start) % line_length != 0:
         print()
-    print("└" + line + "┘")
-def print_registers() -> None:
+    interface += "└" + line + "┘\n"
+
+    return interface
+def get_registers_interface() -> str:
     highlights: dict[int, list[str]] = {
         -1: [CS.cRegister]
     }
-    print_bytearray(
+    return get_bytearray_interface(
         PIO.MEMORY,
         PIO.R_0,
         PIO.R_0 + PIO.REGISTERS_COUNT,
-        mode = display_mode,
+        mode = 1, # display registers in hex
         highlights = highlights
     )
-def print_data() -> None:
+def get_data_interface() -> str:
     # end: int = PIO.MEMORY_SIZE
     # if display_mode == 2:
     #     end -= 16
     
-    print_bytearray(
+    return get_bytearray_interface(
         PIO.MEMORY,
         PIO.global_data_address(0),
         PIO.global_data_address(PIO.DATA_SIZE),
         mode = display_mode
     )
-def print_program() -> None:
+def get_program_interface() -> str:
     highlights: dict[int, list[str]] = {
         (PIO.global_program_address(PIO.MEMORY[PIO.R_PROGRAM_POINTER])): [CS.cHighlight]
     }
     
-    # for i, label in enumerate(labels):
-    #     label_address: int = labels[label]
-    #     if label_address not in highlights:
-    #         highlights[label_address] = []
-    #     highlights[label_address].append(CS.cLabels[i % len(CS.cLabels)])
+    for i, label in enumerate(labels):
+        label_address: int = PIO.global_program_address(labels[label])
+        if label_address not in highlights:
+            highlights[label_address] = []
+        highlights[label_address].append(CS.cLabels[i % len(CS.cLabels)])
 
-    print_bytearray(
+    return get_bytearray_interface(
         PIO.MEMORY,
         PIO.global_program_address(0),
         PIO.global_program_address(PIO.PROGRAM_SIZE),
@@ -452,7 +489,10 @@ def console() -> None:
             if added_label:
                 continue
 
-            if parse_instruction(instruction):
+            program_pointer: int = PIO.get_program_pointer()
+            parse_result: bool = parse_instruction(instruction)
+            PIO.set_program_pointer(program_pointer)
+            if parse_result:
                 PIO.exec_current_instruction()
 
 # -- SETUP --

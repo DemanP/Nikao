@@ -20,3 +20,13 @@ cLabels: list[str] = [
     "\x1b[48;5;211m",
     "\x1b[48;5;213m",
 ]
+
+
+ALL_COLORS = [
+    cReset,
+    cError,
+    cDebug,
+    cKeyword,
+    cHighlight,
+    cRegister
+] + cLabels
