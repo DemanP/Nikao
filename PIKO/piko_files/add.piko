@@ -1,0 +1,17 @@
+! SETUP
+stor x00 10  ! store 10 into cell 0
+stor x01 7   ! store 7 into cell 1
+ 
+kopi x02 x00 ! copy value from cell 0 to cell 2, which will be the result cell
+kopi x03 x01 ! copy value from cell 1 to cell 3, to decrement it
+
+stor x04 0   ! store 0 into cell 2, this will be used to jump unconditionally
+
+add
+    inkr x02
+    dekr x03
+    qump end x03 ! jump to end if value in cell x01 is 0
+    qump add x04 ! jump to add if value in cell x03 is 0 (which it always is, so it will always jump)
+end
+    stor x03 0
+    pauz

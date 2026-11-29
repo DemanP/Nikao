@@ -270,6 +270,7 @@ def analyze_instruction(instruction: str, address: int) -> tuple[int, bool]:
         codes_count += len(text)
     else:
         codes_count += len(args)
+        codes_count = max(codes_count, 1 + PIO.MIN_ARGS)
 
     added_label: bool = instruction_name not in PIO.instruction_codes and instruction_name[0].isalpha() and not len(args)
     if added_label:
@@ -334,7 +335,7 @@ def parse_text(text: str) -> int:
         
         if not added_label:
             analyzed_code += line + "\n"
-        program_address += length
+            program_address += length
 
     # parse the instructions
     line_index: int = 0
@@ -346,6 +347,8 @@ def parse_text(text: str) -> int:
     PIO.set_program_pointer(program_pointer)
     
     PIO.program_running = True
+
+    refresh()
 
     return -1
 def parse_file(file_name: str, show_contents: bool = False) -> None:
@@ -373,34 +376,41 @@ def program_to_piko() -> str:
             str_value = VALUE_SYMBOL + str_value
         return str_value
 
-    # pointer: int = PIO.program_pointer
-    pointer: int = 0
+    parse: bool = True
     code: str = ""
 
-    while pointer < PIO.PROGRAM_SIZE:
+    PIO.set_program_pointer(0)
+    while parse:
         line: str = ""
-        instruction: int = PIO.read_program(pointer)
-        pointer += 1
+        instruction: int = PIO.read_program()
+        PIO.increment_program_pointer()
+        # pointer += 1
         instruction_name: str = PIO.instruction_names[instruction]
         line += instruction_name
 
         if instruction_name == "tkst":
-            address: int = PIO.read_program(pointer)
-            pointer += 1
+            address: int = PIO.read_program()
+            PIO.increment_program_pointer()
+            # pointer += 1
             line += ' '+ format_value(address)
 
-            text_length: int = PIO.read_program(pointer)
-            pointer += 1
+            text_length: int = PIO.read_program()
+            PIO.increment_program_pointer()
+            # pointer += 1
             line += ' '
             for i in range(len(text_length)):
-                char: str = chr(PIO.read_program(pointer))
-                pointer += 1
+                char: str = chr(PIO.read_program())
+                PIO.increment_program_pointer()
+                # pointer += 1
+                line += char
         elif instruction_name == "pauz":
-            pointer = PIO.PROGRAM_SIZE
+            parse = False
+            # pointer = PIO.PROGRAM_SIZE
         else:
             for i in range(PIO.MIN_ARGS):
-                arg: int = PIO.read_program(pointer)
-                pointer += 1
+                arg: int = PIO.read_program()
+                PIO.increment_program_pointer()
+                # pointer += 1
                 line += ' '+ format_value(arg)
         line += "\n"
         code += line
@@ -478,7 +488,6 @@ def console() -> None:
     while running:
         # if program is running
         while PIO.program_running:
-
             PIO.exec_current_instruction()
             if error:
                 PIO.program_running = False

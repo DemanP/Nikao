@@ -42,11 +42,18 @@ program_running: bool = False  # TODO move to flags once flag registry is set
 
 instruction_names: dict[int, str] = {
     0:   "stor",
-    1:   "copi",
+    1:   "kopi",
     2:   "tkst",
-    3:   "qump",
+
     4:   "inkr",
-    5:   "ksor",
+    5:   "dekr",
+
+    # binary operators
+    7:   "bito", # binary and
+    8:   "bior", # binary or
+    9:   "bikr", # binary xor
+    
+    16:  "qump",
     
     255: "pauz"
 }
@@ -138,13 +145,7 @@ def exec_instruction(instruction_code: int, args: list[int]) -> None:
     if instruction == "stor":
         value: int = args[1]
         write_data(address, value)
-    elif instruction == "strr":
-        address = read_data(address)
-        # hex_address: str = hex(address)[2:]
-        # if hex_address[0] == "f": # all F_ addresses are registers
-        value: int = parse_address(args[1])
-        write_data(address, value)
-    elif instruction == "copi":
+    elif instruction == "kopi":
         copy_from_address: int = parse_address(args[1])
         write_data(address, read_data(copy_from_address))
     elif instruction == "tkst":
@@ -152,20 +153,32 @@ def exec_instruction(instruction_code: int, args: list[int]) -> None:
         for i in range(len(characters)):
             write_data(address + i, characters[i])
     
+    # -- Value Manipulations --
+    elif instruction == "inkr":
+        write_data(address, read_data(address) + 1)
+    elif instruction == "dekr":
+        write_data(address, read_data(address) - 1)
+
+    # -- Binary Operations --
+    elif instruction == "bito":
+        value: int = args[1]
+        value = read_data(address) & value
+        write_data(address, value)
+    elif instruction == "bior":
+        value: int = args[1]
+        value = read_data(address) | value
+        write_data(address, value)
+    elif instruction == "bikr":
+        value: int = args[1]
+        value = read_data(address) ^ value
+        write_data(address, value)
+    
     # -- Addresses --
     elif instruction == "qump":
         condition_address: int = parse_address(args[1])
         if not read_data(condition_address):
             MEMORY[R_PROGRAM_POINTER] = address # jump to the address
 
-    # -- Value Manipulations --
-    elif instruction == "inkr":
-        write_data(address, read_data(address) + 1)
-    elif instruction == "ksor":
-        value: int = args[1]
-        value = read_data(address) ^ value
-        write_data(address, value)
-    
     # -- Other --
     elif instruction == "pauz":
         global program_running
@@ -174,19 +187,24 @@ def exec_current_instruction() -> None:
     instruction_code: int = read_program()
     increment_program_pointer()
     args: list[int] = []
-    if instruction_names[instruction_code] == "tkst":
-        address: int = read_program()
-        args.append(address)
-        increment_program_pointer()
+    try:
+        if instruction_names[instruction_code] == "tkst":
+            address: int = read_program()
+            args.append(address)
+            increment_program_pointer()
 
-        text_length: int = read_program()
-        increment_program_pointer()
-        
-        for i in range(text_length):
-            args.append(read_program())
+            text_length: int = read_program()
             increment_program_pointer()
-    else:
-        for i in range(MIN_ARGS):
-            args.append(read_program())
-            increment_program_pointer()
+            
+            for i in range(text_length):
+                args.append(read_program())
+                increment_program_pointer()
+        else:
+            for i in range(MIN_ARGS):
+                args.append(read_program())
+                increment_program_pointer()
+    except Exception as e:
+        e.add_note(f"Program pointer: {hex(get_program_pointer())}")
+        raise e
+    
     exec_instruction(instruction_code, args)
