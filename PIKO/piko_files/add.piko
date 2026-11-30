@@ -1,6 +1,6 @@
 ! SETUP
-stor x00 10  ! store 10 into cell 0
-stor x01 7   ! store 7 into cell 1
+stor x00 126 ! store 10 into cell 0
+stor x01 48  ! store 7 into cell 1
  
 kopi x02 x00 ! copy value from cell 0 to cell 2, which will be the result cell
 kopi x03 x01 ! copy value from cell 1 to cell 3, to decrement it

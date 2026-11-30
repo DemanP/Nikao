@@ -70,23 +70,23 @@ def global_address(block: int, block_size: int, local_address: int) -> int:
 def global_data_address(local_address: int) -> int:
     return global_address(MEMORY[R_DATA_OFFSET], DATA_SIZE, local_address)
 def write_data(address: int, value: int) -> None:
-    if address >= DATA_SIZE:
+    value = value % (MAX_VALUE + 1)
+    if address & 0b01110000 == 0b01110000:
+        address = address & 0b10001111
+        MEMORY[address] = value
+        return
+    elif address >= DATA_SIZE:
         # set_error(f"Memori ad'res' {address} is tu big, maks memori ad'res' is {MEMORY_SIZE - 1}")
         return
-    # elif value > MAX_VALUE:
-    #     # set_error(f"Value {value} is tu big, maks valju is {MAX_VALUE}")
-    #     return
-    value = value % (MAX_VALUE + 1)
     MEMORY[global_data_address(address)] = value
 def read_data(address: int) -> int:
+    if address & 0b01110000 == 0b01110000:
+        address = address & 0b10001111
+        return MEMORY[address]
     if address >= DATA_SIZE:
         # set_error(f"Memori ad'res' {address} is tu big, maks memori ad'res' is {MEMORY_SIZE - 1}")
         return 0
     return MEMORY[global_data_address(address)]
-def reset_memory() -> None:
-    return
-#    global MEMORY
-#    MEMORY = bytearray(MEMORY_SIZE)  # please don't use this actually, i think it might work a bit different than you assume it does, will definitely break registries
 
 
 
@@ -103,11 +103,7 @@ def read_program() -> int:
     if global_program_address(MEMORY[R_PROGRAM_POINTER]) > MEMORY_SIZE:
         return  # TODO fix return
     return MEMORY[global_program_address(MEMORY[R_PROGRAM_POINTER])]
-def reset_program() -> None:
-    return  # please also don't use this
-#    global MEMORY, R_PROGRAM_POINTER
-#    program = bytearray(PROGRAM_SIZE)
-#    R_PROGRAM_POINTER = 0
+
 
 # -- REGISTERS Management
 def get_program_pointer() -> int:
@@ -125,8 +121,8 @@ def increment_program_pointer() -> None:
 
 # -- Instruction execution --
 def parse_address(address: int) -> int:
-    if address & 0b01110000 == 0b01110000: # 7_ and F_
-        address = address & 0b10001111  # keeps registry index and index/value bit
+    # if address & 0b01110000 == 0b01110000: # 7_ and F_
+    #     address = address & 0b10001111  # keeps registry index and index/value bit
     if address & 0b10000000 != 0:
         address = address & 0b01111111
         address = read_data(address)
@@ -137,9 +133,9 @@ def exec_instruction(instruction_code: int, args: list[int]) -> None:
     instruction: str = instruction_names[instruction_code]
     address: int = parse_address(args[0])
     
-    if address >= DATA_SIZE:
-        # set_error(f"Ad'res' {address} not alavd. Max ad'res' is {DATA_SIZE - 1}")
-        return
+    # if address >= DATA_SIZE:
+    #     # set_error(f"Ad'res' {address} not alavd. Max ad'res' is {DATA_SIZE - 1}")
+    #     return
     
     # -- Storing Data --
     if instruction == "stor":

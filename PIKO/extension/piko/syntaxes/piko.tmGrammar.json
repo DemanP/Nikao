@@ -10,11 +10,14 @@
 				
 				{ "include": "#symbols" },
 
-				{ "include": "#comments" }
+				{ "include": "#comments" },
+
+
+				{ "include": "#emulator_commands" }
 			]
 		},
 		"instructions": {
-			"match": "stor|copi|tkst|inkr|qump|pauz",
+			"match": "stor|kopi|tkst|inkr|dekr|bito|bior|bikr|qump|pauz",
 			"name": "keyword.instruction"
 		},
 		"numbers": {
@@ -34,6 +37,12 @@
 		"comments": {
 			"name": "comment.inline",
 			"match": "!.*"
+		},
+
+		
+		"emulator_commands": {
+			"match": "\\.[a-zA-Z0-9]*",
+			"name": "constant.emulator_command"
 		}
 	}
 }

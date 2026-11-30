@@ -28,15 +28,36 @@ Emulation commands:
 
 Note: press Enter on an empty line to contine execution
 
+Runtime commands (used inside PIKO code to configure emulator or use it's features):
+.displej <mode> - set display mode
+.input <key> - add input key (inputs are written as bits into register F)
+.refrew - refresh the console interface
+
+
 PIKO instructions:
 stor <address> <value>                      = store value in the address
     Example: stor 0 174
+kopi <copy to address> <copy from address>  = copy value from one addres to another
+    Example: kopi x00 x7F  ! copies from register F into x00
 tkst <address> <text>                       = store text starting from the address
     Example: tkst 0 Xelo vorld!
 
 inkr <address>                              = increment value in the address
     Example: inkr 0
     174 in address 0 => 175 in address 0
+dekr <address>                              = decrement value in the address
+    Example: dekr 0
+    174 in address 0 => 173 in address 0
+
+bito <address> <value>                      = binary and the value in the address with the given value and store into the address
+    Example: bito x00 b00000111
+    b10110101 in x00 => b00000101 in x00
+bior <address> <value>                      = binary or the value in the address with the given value and store into the address
+    Example: bior x00 b00000011
+    b11110000 in x00 => b11110011 in x00
+bikr <address> <value>                      = binary xor the value in the address with the given value and store into the address
+    Example: bikr x00 b00000001
+    b11111111 in x00 => b11111110 in x00
 
 qump <program address> <condition address>  = jump to address (move program pointer) if value in condition address is 0
     Example: qump 3
@@ -48,6 +69,7 @@ Use ! symbol for comments.
 Use #<address> to read value (aka use the value from the address).
     Example: stor #0 174
     62 in address 0 => stor 62 174
+Addresses x7_ are for the registers (xF_ are to use value in the register instead, but it's suggested to use #x7_ instead).
 ```
 
 ## NIKAONGO Doc

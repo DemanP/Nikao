@@ -1,27 +1,16 @@
+import piko as PIKO
 import pio as PIO
-import os, sys, time, msvcrt
 import colors as CS
+import os, sys, time, msvcrt, textwrap, keyboard
 
 # returns string of a last pressed/hold key
-def fetch_key() -> str:
-    return chr(ord(msvcrt.getch())) if msvcrt.kbhit() else ''
+def fetch_key() -> int:
+    return ord(msvcrt.getch()) if msvcrt.kbhit() else -1
+def fetch_key_string() -> str:
+    key: int = fetch_key()
+    return chr(key) if key >= 0 else ''
 
-os.chdir(os.path.dirname(os.path.abspath(__file__)))
-
-# -- EXECUTION --
-PROGRAM_OFFSET_DEFAULT: int = 0x10
-stop_key: str = 'e'
-
-running: bool = True
-labels: dict[str, int] = {}
-MIN_WAIT_TIME: float = 1 / 60
-wait_time: float = MIN_WAIT_TIME
-
-# -- SYNTAX --
-COMMENT_SYMBOL: str = "!"
-VALUE_SYMBOL:   str = "#"
-BINARY_SYMBOL:  str = "b"
-HEX_SYMBOL:     str = "x"
+stop_key: str = 'e' # stop program execution key
 
 # -- DISPLAY MODES --
 # 0 - decimal (default)
@@ -30,8 +19,6 @@ HEX_SYMBOL:     str = "x"
 display_mode: int = 0
 display_mode_names: list[str] = ["dehimal", "xeks", "tekst"]
 
-# -- INFORMATION --
-error: str = ""
 help_info: str =\
 f'''
 Emulejwn ty komand:
@@ -56,6 +43,7 @@ Emulejwn ty komand:
     Ty eksampl:
         -p xAE
         -p lejbl  <= muv tu lejbl
+-i | --input                        - setap PIO input
 
 
 PIKO ty instrakwn:
@@ -81,10 +69,14 @@ Jus #<ad'res'> tu rid valju.
     62 in ad'res' 0 => stor 62 174
 '''
 
+running: bool = True
+MIN_WAIT_TIME: float = 1 / 60
+wait_time: float = MIN_WAIT_TIME
 
-def set_error(error_text: str) -> None:
-    global error
-    error = error_text
+input_address: int = PIO.R_F
+input_keys: list[str] = []
+
+runtime_commands: dict[int, list[str]] = {}
 
 # -- DISPLAYING INFO --
 def clear_screen() -> None:
@@ -135,18 +127,21 @@ def refresh() -> None:
         (PIO.LINE_SIZE + 4) * 4
     ))
 
-    if len(labels):
+    if len(PIKO.labels):
         print()
         print("Ty lejbel")
-        for i, label in enumerate(labels):
-            print(CS.cLabels[i % len(CS.cLabels)] + f"{label} - x{hex(labels[label])[2:].zfill(2).upper()}" + CS.cReset)
+        for i, label in enumerate(PIKO.labels):
+            print(CS.cLabels[i % len(CS.cLabels)] + f"{label} - x{hex(PIKO.labels[label])[2:].zfill(2).upper()}" + CS.cReset)
 
     print()
     print(f"{CS.cDebug}[?] --xelp or -x for xelp{CS.cReset}")
-    if error:
+    if PIKO.error:
         print()
-        print(f"{CS.cError}{error}{CS.cReset}")
-        set_error("")
+        print(f"{CS.cError}{PIKO.error}{CS.cReset}")
+        PIKO.set_error()
+
+    if PIO.program_running:
+        print(f"Pres \"{stop_key.upper()}\" tu stop")
 def get_bytearray_interface(ba: bytearray, start: int, end: int, mode: int = 0, highlights: dict[int, list[str]] = {}) -> None:
     interface: str = ""
     
@@ -228,8 +223,8 @@ def get_program_interface() -> str:
         (PIO.global_program_address(PIO.MEMORY[PIO.R_PROGRAM_POINTER])): [CS.cHighlight]
     }
     
-    for i, label in enumerate(labels):
-        label_address: int = PIO.global_program_address(labels[label])
+    for i, label in enumerate(PIKO.labels):
+        label_address: int = PIO.global_program_address(PIKO.labels[label])
         if label_address not in highlights:
             highlights[label_address] = []
         highlights[label_address].append(CS.cLabels[i % len(CS.cLabels)])
@@ -242,180 +237,22 @@ def get_program_interface() -> str:
         highlights = highlights
     )
 
-# -- PARSING PIKO --
-def get_value(code: str) -> int:
-    if code.startswith(VALUE_SYMBOL):
-        code = code[1:]
-        return get_value(code) | 0b10000000
-        # return read_memory(get_value(code))
-    if code.startswith(HEX_SYMBOL):
-        code = code.removeprefix(HEX_SYMBOL)
-        return int(code, 16)
-    elif code.startswith(BINARY_SYMBOL):
-        code = code.removeprefix(BINARY_SYMBOL)
-        return int(code, 2)
-    return int(code)
+def analyze_line(line: str, address: int) -> bool:
+    line = textwrap.dedent(line)
+    is_emulator_command: bool = line.startswith('.')
+    if is_emulator_command:
+        if address not in runtime_commands:
+            runtime_commands[address] = []
+        runtime_commands[address].append(line.removeprefix('.'))
+    return not is_emulator_command
+def parse_file(file_name: str, write: bool = True) -> None:
+    input_keys.clear()
 
-def remove_comment(line: str) -> str:
-    a = line.split(COMMENT_SYMBOL)
-    return a[0]
-def analyze_instruction(instruction: str, address: int) -> tuple[int, bool]:
-    instruction_name, *args = instruction.split()
-
-    # write byte codes for this instruction
-    codes_count: int = 1
-    if instruction_name == "tkst":
-        codes_count += 2 # add 2 for address and text length
-        text: str = " ".join(args[1:])
-        codes_count += len(text)
-    else:
-        codes_count += len(args)
-        codes_count = max(codes_count, 1 + PIO.MIN_ARGS)
-
-    added_label: bool = instruction_name not in PIO.instruction_codes and instruction_name[0].isalpha() and not len(args)
-    if added_label:
-        labels[instruction_name] = address
-    
-    return codes_count, added_label
-def parse_instruction(instruction: str, write: bool = True) -> bool:
-    # remove the comments
-    instruction = remove_comment(instruction)
-
-    # if empty line, there is no instruction, but no error, so return True
-    if instruction.isspace() or instruction == "":
-        return True
-
-    instruction_name, *_args = instruction.split()
-    args: list[str] = []
-
-    # label handling
-    for arg in _args:
-        if arg in labels:
-            arg = str(labels[arg])
-        args.append(arg)
-    
-    if instruction_name not in PIO.instruction_codes:
-        set_error(f"Instrakwn \"{instruction_name}\" not ekzist!")
-        return False
-
-    # write byte codes for this instruction
-    codes: list[int] = [PIO.instruction_codes[instruction_name]]
-    if instruction_name == "tkst":
-        codes.append(int(args[0])) # append the write address
-        text: str = " ".join(args[1:])
-        codes.append(len(text)) # append text length
-        for char in text:
-            codes.append(ord(char))
-    else:
-        for arg in args:
-            codes.append(get_value(arg))
-
-    if write:
-        # write byte codes into program memory
-        for code in codes:
-            # PIO.write_program(PIO.R_PROGRAM_POINTER, code)
-            PIO.write_program(code)
-            PIO.increment_program_pointer()
-        if len(codes) - 1 < PIO.MIN_ARGS:
-            PIO.MEMORY[PIO.R_PROGRAM_POINTER] += PIO.MIN_ARGS - len(codes) + 1
-    
-    return True
-def parse_text(text: str) -> int:
-    cleaned_code: str = ""
-    for line in text.splitlines():
-        cleaned_code += remove_comment(line) + "\n"
-
-    analyzed_code: str = ""
-    program_address: int = PIO.get_program_pointer()
-    for line in cleaned_code.splitlines():
-        if line.isspace() or line == "":
-            continue
-
-        length, added_label = analyze_instruction(line, program_address)
-        
-        if not added_label:
-            analyzed_code += line + "\n"
-            program_address += length
-
-    # parse the instructions
-    line_index: int = 0
-    program_pointer: int = PIO.get_program_pointer()
-    for line in analyzed_code.splitlines():
-        if not parse_instruction(line):
-            return line_index
-        line_index += 1
-    PIO.set_program_pointer(program_pointer)
-    
-    PIO.program_running = True
-
-    refresh()
-
-    return -1
-def parse_file(file_name: str, show_contents: bool = False) -> None:
-    file = open(file_name, "r")
+    file = open(file_name)
     code: str = file.read()
     file.close()
 
-    if show_contents:
-        print("-- Fyl ty instrakwn --")
-        print(code)
-    
-    error_line_index: int = parse_text(code)
-    if error_line_index >= 0:
-        set_error(f"Fyl \"{file_name}\", lyn {error_line_index}: {error}")
-
-def program_to_piko() -> str:
-    def format_value(value: int) -> str:
-        str_hex: function = lambda num: 'x' + hex(num)[2:].zfill(2).upper()
-        add_value_symbol: bool = False
-        if value & 0b10000000 != 0:
-            add_value_symbol = True
-            value = value & 0b01111111
-        str_value: str = str_hex(value)
-        if add_value_symbol:
-            str_value = VALUE_SYMBOL + str_value
-        return str_value
-
-    parse: bool = True
-    code: str = ""
-
-    PIO.set_program_pointer(0)
-    while parse:
-        line: str = ""
-        instruction: int = PIO.read_program()
-        PIO.increment_program_pointer()
-        # pointer += 1
-        instruction_name: str = PIO.instruction_names[instruction]
-        line += instruction_name
-
-        if instruction_name == "tkst":
-            address: int = PIO.read_program()
-            PIO.increment_program_pointer()
-            # pointer += 1
-            line += ' '+ format_value(address)
-
-            text_length: int = PIO.read_program()
-            PIO.increment_program_pointer()
-            # pointer += 1
-            line += ' '
-            for i in range(len(text_length)):
-                char: str = chr(PIO.read_program())
-                PIO.increment_program_pointer()
-                # pointer += 1
-                line += char
-        elif instruction_name == "pauz":
-            parse = False
-            # pointer = PIO.PROGRAM_SIZE
-        else:
-            for i in range(PIO.MIN_ARGS):
-                arg: int = PIO.read_program()
-                PIO.increment_program_pointer()
-                # pointer += 1
-                line += ' '+ format_value(arg)
-        line += "\n"
-        code += line
-    
-    return code
+    PIKO.parse_text(code, analyze_line)
 
 # -- CONSOLE --
 def exec_command(command: str) -> None:
@@ -449,7 +286,7 @@ def exec_command(command: str) -> None:
             for i in range(PIO.DATA_SIZE):
                 PIO.write_data(i, 0)
         if "p" in clean_mode:
-            PIO.MEMORY[PIO.R_PROGRAM_OFFSET] = PROGRAM_OFFSET_DEFAULT
+            PIO.MEMORY[PIO.R_PROGRAM_OFFSET] = PIKO.PROGRAM_OFFSET_DEFAULT
 
             PIO.set_program_pointer(0)
             for i in range(PIO.DATA_SIZE):
@@ -457,7 +294,7 @@ def exec_command(command: str) -> None:
                 PIO.increment_program_pointer()
             PIO.set_program_pointer(0)
         if "l" in clean_mode:
-            labels.clear()
+            PIKO.labels.clear()
     elif command in ("-e", "--eksekjut"):
         try:
             wait_time = float(args[0])
@@ -470,35 +307,98 @@ def exec_command(command: str) -> None:
         address: int = 0
         if len(args):
             address_arg: str = args[0]
-            if address_arg in labels:
-                address = labels[address_arg]
+            if address_arg in PIKO.labels:
+                address = PIKO.labels[address_arg]
             else:
-                address = get_value(address_arg)
+                address = PIKO.get_value(address_arg)
         PIO.set_program_pointer(address)
     elif command in ("-s", "--sejv"):
         file_name: str = args[0]
-        code: str = program_to_piko()
+        code: str = PIKO.program_to_piko()
         if file_name:
             file = open(file_name, "w")
             file.write(code)
             file.close()
-def console() -> None:
+    elif command in ("-i", "--input"):
+        # ENTER_KEYCODE: int = 13
+        clear_screen()
+        print("Pres' kij tu bynd...")
+        choosing_key: bool = True
+        # key: int = -1
+        key: str = ""
+        while choosing_key:
+            current_key: str = keyboard.read_key()
+            if current_key == "enter":
+                break
+            # elif current_key >= 0:
+            else:
+                key = current_key
+                clear_screen()
+                print("Pres' kij tu bynd...\n")
+                print(f"Key \"{key}\"")
+                print("Pres' Enter tu konfirm\n")
+
+        input_keys.append(key)
+        input(f"Kij is in bit {len(input_keys) - 1}")
+def exec_runtime_command(address: int) -> bool:
+    for command in runtime_commands[address]:
+        command_name, *args = command.split()
+        if command_name == "refrew":
+            refresh()
+        elif command_name == "displej":
+            global display_mode
+            if not len(args):
+                PIKO.set_error(f"Program {PIKO.format_hex(address)}: komand displej nid 1 argument - mod")
+                return False
+            display_mode = PIKO.get_value(args[0])
+        elif command_name == "input":
+            if not len(args):
+                PIKO.set_error(f"Program {PIKO.format_hex(address)}: komand input nid 1 argument - kij")
+                return False
+            input_keys.append(args[0])
+    return True
+
+def program_update() -> None:
+    # if program is running
+    while PIO.program_running:
+        program_pointer: int = PIO.get_program_pointer()
+
+        PIO.exec_current_instruction()
+        if PIKO.error:
+            PIO.program_running = False
+        elif wait_time:
+            # refresh()
+            time.sleep(wait_time)
+        
+        if program_pointer in runtime_commands:
+            exec_runtime_command(program_pointer)
+
+        # fetch key to remove it from the buffer
+        # otherwise all of the pressed keys will appear at once after the program halts
+        fetch_key()
+
+        if keyboard.is_pressed(stop_key):
+            PIO.program_running = False
+        else:
+            input_byte: int = 0b00000000
+            for key_code in reversed(input_keys):
+                input_byte = input_byte << 1
+                # if input_key == key_code:
+                if keyboard.is_pressed(key_code):
+                    input_byte = input_byte | 0b00000001
+            try:
+                PIO.MEMORY[input_address] = input_byte
+            except Exception as e:
+                print(input_keys)
+                raise e
+    
+    if len(runtime_commands):
+        runtime_commands.clear()
+def console_main() -> None:
     global running
 
     while running:
-        # if program is running
-        while PIO.program_running:
-            PIO.exec_current_instruction()
-            if error:
-                PIO.program_running = False
-            elif wait_time:
-                refresh()
-                print(f"Pres \"{stop_key.upper()}\" tu stop")
-                time.sleep(wait_time)
-
-            input_key: str = fetch_key()
-            if input_key == stop_key:
-                PIO.program_running = False
+        program_update()
 
         # and this all is live writing and executing the program
         refresh()
@@ -511,34 +411,31 @@ def console() -> None:
         elif instruction.startswith("-"):
             exec_command(instruction)
         else:
-            _, added_label = analyze_instruction(instruction, PIO.get_program_pointer())
+            _, added_label = PIKO.analyze_instruction(instruction, PIO.get_program_pointer())
             if added_label:
                 continue
 
             program_pointer: int = PIO.get_program_pointer()
-            parse_result: bool = parse_instruction(instruction)
+            parse_result: bool = PIKO.parse_instruction(instruction)
             PIO.set_program_pointer(program_pointer)
+
             if parse_result:
                 PIO.exec_current_instruction()
 
-# -- SETUP --
-def setup_PIO() -> None:
-    PIO.MEMORY[PIO.R_DATA_OFFSET] = 0
-    PIO.MEMORY[PIO.R_PROGRAM_OFFSET] = PROGRAM_OFFSET_DEFAULT
-    PIO.MEMORY[PIO.R_PROGRAM_POINTER] = 0
+def setup() -> None:
+    # set current working directory to the directory of the console file
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
-
-
-def main() -> None:
-    setup_PIO()
+    PIKO.setup()
 
     # parse PIKO file if it was given as an argument for this Python file
     if len(sys.argv) > 1:
         global wait_time
         wait_time = MIN_WAIT_TIME
-        parse_file(sys.argv[1])
-    
-    console()
+        PIKO.parse_file(sys.argv[1])
+def main() -> None:
+    setup()
+    console_main()
 
 if __name__ == "__main__":
     main()
