@@ -25,3 +25,8 @@ add_custom_command(TARGET ${PY_MODULE_NAME} POST_BUILD
         "${CMAKE_CURRENT_SOURCE_DIR}"
     COMMENT "Copying ${PY_MODULE_NAME}.pyd"
 )
+# add stubgen command
+add_custom_command(TARGET ${PY_MODULE_NAME} POST_BUILD
+    COMMAND stubgen -m ${PY_MODULE_NAME} -o "${CMAKE_CURRENT_SOURCE_DIR}"
+    COMMENT "Generating ${PY_MODULE_NAME}.pyi"
+)

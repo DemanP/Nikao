@@ -4,18 +4,19 @@
 #include <vector>
 
 typedef uint8_t Byte;
-typedef uint32_t Address;
-
-constexpr Byte MIN_ARGS{ 2 };
+typedef uint8_t BlockAddress;
+typedef uint32_t MemoryAddress;
 
 class PIO {
 private:
-    static const Byte maxValue{ std::numeric_limits<Byte>::max() };
-    static const Byte lineLength{ 16 };
-    static const Byte blockSize{ lineLength * 7 };
-    const int blocksCount{ maxValue };
-    const Address memorySize{ static_cast<uint32_t>(blocksCount) * static_cast<uint32_t>(blockSize) };
-    std::vector<Byte> memory;
+    static const Byte _maxValue{ std::numeric_limits<Byte>::max() };
+    static const Byte _lineLength{ 16 };
+    static const Byte _blockSize{ _lineLength * 7 };
+    const int _blocksCount{ _maxValue };
+    const MemoryAddress _memorySize{ static_cast<uint32_t>(_blocksCount) * static_cast<uint32_t>(_blockSize) };
+    std::vector<Byte> _memory;
+
+    Byte ParseAddress(BlockAddress address) const;
 public:
     enum class Instruction {
         skip,
@@ -34,14 +35,50 @@ public:
         qump = 0x10,
 
         pauz = 0xFF
-    };
+    };      
 
-    PIO(int blocksCount_);
-    void Write(Address address, Byte value);
-    Byte Read(Address address) const;
+    // Register references
+    const Byte registersCount{ 0x10 };
+    const MemoryAddress R_0               { 0x00 };
+    const MemoryAddress R_1               { 0x01 };
+    const MemoryAddress R_PROGRAM_POINTER { 0x02 };
+    const MemoryAddress R_PROGRAM_OFFSET  { 0x03 };
+    const MemoryAddress R_4               { 0x04 };
+    const MemoryAddress R_DATA_OFFSET     { 0x05 };
+    const MemoryAddress R_6               { 0x06 };
+    const MemoryAddress R_7               { 0x07 };
+    const MemoryAddress R_8               { 0x08 };
+    const MemoryAddress R_9               { 0x09 };
+    const MemoryAddress R_10              { 0x10 };
+    const MemoryAddress R_11              { 0x11 };
+    const MemoryAddress R_12              { 0x12 };
+    const MemoryAddress R_13              { 0x13 };
+    const MemoryAddress R_14              { 0x14 };
+    const MemoryAddress R_15              { 0x15 };
 
-    Address GetMemorySize() const;
+    // Memory Sizes
+    const Byte DATA_SIZE{ _blockSize };
+    const Byte PROGRAM_SIZE{ _maxValue };
 
-    //void ExecInstruction(Byte instructionCode, const std::vector<Byte> args);
+    PIO(int blocksCount);
+    
+    MemoryAddress GetMemorySize() const;
+
+    // General read/write
+    MemoryAddress GlobalAddress(Byte block, Byte blockSize, BlockAddress localAddress) const;
+    void Write(MemoryAddress address, Byte value);
+    Byte Read(MemoryAddress address) const;
+
+    // Data read/write
+    void WriteData(BlockAddress address, Byte value);
+    Byte ReadData(BlockAddress address) const;
+
+
+    // Program pointer
+    void SetProgramPointer(BlockAddress address);
+    void IncrementProgramPointer();
+
+
     void ExecInstruction(Byte instructionCode, Byte arg0, Byte arg1);
+    void ExecCurrentInstruction();
 };
