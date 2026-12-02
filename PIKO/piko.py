@@ -1,4 +1,5 @@
 import pio as PIO
+from typing import Callable
 
 # -- EXECUTION --
 PROGRAM_OFFSET_DEFAULT: int = 0x10
@@ -97,7 +98,7 @@ def parse_instruction(instruction: str, write: bool = True) -> bool:
             PIO.MEMORY[PIO.R_PROGRAM_POINTER] += PIO.MIN_ARGS - len(codes) + 1
     
     return True
-def parse_text(text: str, analyze_other: function = lambda x, y: True) -> int:
+def parse_text(text: str, analyze_other: Callable = lambda x, y: True) -> int:
     cleaned_code: str = ""
     for line in text.splitlines():
         cleaned_code += remove_comment(line) + "\n"
@@ -140,7 +141,7 @@ def parse_file(file_name: str, show_contents: bool = False) -> None:
         set_error(f"Fyl \"{file_name}\", lyn {error_line_index}: {error}")
 
 def format_hex(value: int) -> str:
-    str_hex: function = lambda num: 'x' + hex(num)[2:].zfill(2).upper()
+    str_hex: Callable = lambda num: 'x' + hex(num)[2:].zfill(2).upper()
     add_value_symbol: bool = False
     if value & 0b10000000 != 0:
         add_value_symbol = True

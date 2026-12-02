@@ -41,17 +41,18 @@ MIN_ARGS: int = 2
 program_running: bool = False  # TODO move to flags once flag registry is set
 
 instruction_names: dict[int, str] = {
-    0:   "stor",
-    1:   "kopi",
-    2:   "tkst",
+    0:   "skip",
+    1:   "stor",
+    2:   "kopi",
+    3:   "tkst",
 
-    4:   "inkr",
-    5:   "dekr",
+    5:   "inkr",
+    6:   "dekr",
 
     # binary operators
-    7:   "bito", # binary and
-    8:   "bior", # binary or
-    9:   "bikr", # binary xor
+    8:   "bito", # binary and
+    9:   "bior", # binary or
+    10:   "bikr", # binary xor
     
     16:  "qump",
     
