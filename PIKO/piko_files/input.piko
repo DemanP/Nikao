@@ -42,7 +42,7 @@ loop
     qump skip_input_up x6E
         stor x6D x10 ! store x10 (length of a row) into x6D
         sub_position
-            dekr x6F ! increment position
+            dekr x6F ! decrement position
             dekr x6D
             qump skip_input_up x6D ! jump to skip_input_down if value in cell x6D is 0
             qump sub_position x70 ! jump to add_position if value in register 0 is 0 (which it always is, at least for now)
