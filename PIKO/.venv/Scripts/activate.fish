@@ -33,7 +33,8 @@ end
 # Unset irrelevant variables.
 deactivate nondestructive
 
-set -gx VIRTUAL_ENV 'c:\Users\Bluplaper\Personal\Python\Nikaongo\PIKO\.venv'
+set DIR (cd (dirname (status -f)); and pwd) 
+set -gx VIRTUAL_ENV '$DIR.venv'
 
 set -gx _OLD_VIRTUAL_PATH $PATH
 set -gx PATH "$VIRTUAL_ENV/"Scripts $PATH
