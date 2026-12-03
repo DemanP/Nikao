@@ -1,7 +1,19 @@
 import os, sys
 sys.path.append(os.path.dirname(__file__))
 
-from cpp import pio
+current_dir: str = os.path.dirname(__file__)
+python_version: float = float(str(sys.version_info[0]) + '.' + str(sys.version_info[1]))
+python_version_str: str = str(sys.version_info[0]) + str(sys.version_info[1])
+try:
+    pio_dlls_path: str = current_dir + "\\cpp\\"
+    dll_path: str = pio_dlls_path + "pio" + python_version_str
+    if os.path.exists(dll_path):
+        exec(f"from cpp.pio{python_version_str} import pio")
+        print(f"PIO for Python {python_version} is loaded from {dll_path}\n")
+    else:
+        print(f"Version {python_version} is not supported")
+except Exception as e:
+    print(e)
 
 # test print function
 def print_memory():
