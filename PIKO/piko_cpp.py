@@ -1,19 +1,5 @@
-import os, sys
-sys.path.append(os.path.dirname(__file__))
-
-current_dir: str = os.path.dirname(__file__)
-python_version: float = float(str(sys.version_info[0]) + '.' + str(sys.version_info[1]))
-python_version_str: str = str(sys.version_info[0]) + str(sys.version_info[1])
-try:
-    pio_dlls_path: str = current_dir + "\\cpp\\"
-    dll_path: str = pio_dlls_path + "pio" + python_version_str
-    if os.path.exists(dll_path):
-        exec(f"from cpp.pio{python_version_str} import pio")
-        print(f"PIO for Python {python_version} is loaded from {dll_path}\n")
-    else:
-        print(f"Version {python_version} is not supported")
-except Exception as e:
-    print(e)
+from pio_loader import load_PIO
+PIO = load_PIO()
 
 # test print function
 def print_memory():
@@ -28,8 +14,6 @@ def print_memory():
         print(f"{byte}", end = " ")
         if i % line_length == line_length - 1:
             print()
-
-PIO = pio.PIO(256)
 
 PIO.exec_instruction(0x01, 0, 20) # stor 0 20
 PIO.exec_instruction(0x05, 0, 0)  # inkr 0

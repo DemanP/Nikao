@@ -21,17 +21,11 @@ pybind11_add_module(${PY_MODULE_NAME} MODULE "Bindings.cpp" "PIO.cpp" "PIO.h")
 target_include_directories(${PY_MODULE_NAME} PRIVATE ".")
 set_target_properties(${PY_MODULE_NAME} PROPERTIES PREFIX "" SUFFIX ".pyd")
 
-# Copy and paste .pyd file next to script.py
+# Copy and paste .pyd file
 add_custom_command(TARGET ${PY_MODULE_NAME} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         $<TARGET_FILE:${PY_MODULE_NAME}>
-        "${CMAKE_CURRENT_SOURCE_DIR}"
-    COMMENT "Copying ${PY_MODULE_NAME}.pyd"
-)
-add_custom_command(TARGET ${PY_MODULE_NAME} POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        $<TARGET_FILE:${PY_MODULE_NAME}>
-        "${CMAKE_CURRENT_SOURCE_DIR}/${PYTHON_VERSION}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/${FULL_PY_MODULE_NAME}"
     COMMENT "Copying ${PY_MODULE_NAME}.pyd"
 )
 # add stubgen command
