@@ -1,5 +1,6 @@
 import piko as PIKO
-import pio as PIO
+# import pio_python as PIO
+from piko import PIO
 import colors as CS
 import os, sys, time, msvcrt, textwrap, keyboard
 
@@ -78,6 +79,14 @@ input_keys: list[str] = []
 
 runtime_commands: dict[int, list[str]] = {}
 
+program_running: bool = False
+
+LINE_SIZE: int = 16
+
+# -- ADITIONAL MEMORY READING --
+def global_program_address(address: int) -> int:
+    return PIO.global_address(PIO.read(PIO.R_PROGRAM_OFFSET), PIO.PROGRAM_SIZE, address)
+
 # -- DISPLAYING INFO --
 def clear_screen() -> None:
     os.system("cls")
@@ -113,18 +122,18 @@ def refresh() -> None:
     registers_interface += get_registers_interface()
 
     data_interface: str = ""
-    data_interface += f"[DATA BLOK | {PIO.MEMORY[PIO.R_DATA_OFFSET]} ofset | {PIO.DATA_SIZE} ty byt]"
+    data_interface += f"[DATA BLOK | {PIO.read(PIO.R_DATA_OFFSET)} ofset | {PIO.DATA_SIZE} ty byt]"
     data_interface += f"[Displej mod: {display_mode_names[display_mode]}]\n"
     data_interface += get_data_interface()
 
     program_interface: str = ""
-    program_interface += f"[PROGRAM BLOK | {PIO.MEMORY[PIO.R_PROGRAM_OFFSET]} ofset | {PIO.PROGRAM_SIZE} ty byt]\n"
+    program_interface += f"[PROGRAM BLOK | {PIO.read(PIO.R_PROGRAM_OFFSET)} ofset | {PIO.PROGRAM_SIZE} ty byt]\n"
     program_interface += get_program_interface()
 
     print(combine_text_horizontally(
         registers_interface + data_interface,
         program_interface,
-        (PIO.LINE_SIZE + 4) * 4
+        (LINE_SIZE + 4) * 4
     ))
 
     if len(PIKO.labels):
@@ -140,9 +149,9 @@ def refresh() -> None:
         print(f"{CS.cError}{PIKO.error}{CS.cReset}")
         PIKO.set_error()
 
-    if PIO.program_running:
+    if program_running:
         print(f"Pres \"{stop_key.upper()}\" tu stop")
-def get_bytearray_interface(ba: bytearray, start: int, end: int, mode: int = 0, highlights: dict[int, list[str]] = {}) -> None:
+def get_memory_interface(start: int, end: int, mode: int = 0, highlights: dict[int, list[str]] = {}) -> None:
     interface: str = ""
     
     MAX_EMPTY_SYMBOL_VALUE: int = 32
@@ -159,7 +168,8 @@ def get_bytearray_interface(ba: bytearray, start: int, end: int, mode: int = 0, 
         if start_line:
             interface += "│"
             start_line = False
-        value: int = ba[index]
+        # value: int = ba[index]
+        value: int = PIO.read(index)
         value_text: str = str(value)
         if mode == 0:
             value_text = "{0:{width}}".format(value_text, width=value_width)
@@ -200,39 +210,32 @@ def get_registers_interface() -> str:
     highlights: dict[int, list[str]] = {
         -1: [CS.cRegister]
     }
-    return get_bytearray_interface(
-        PIO.MEMORY,
+    return get_memory_interface(
         PIO.R_0,
         PIO.R_0 + PIO.REGISTERS_COUNT,
         mode = 1, # display registers in hex
         highlights = highlights
     )
-def get_data_interface() -> str:
-    # end: int = PIO.MEMORY_SIZE
-    # if display_mode == 2:
-    #     end -= 16
-    
-    return get_bytearray_interface(
-        PIO.MEMORY,
-        PIO.global_data_address(0),
-        PIO.global_data_address(PIO.DATA_SIZE),
+def get_data_interface() -> str:    
+    return get_memory_interface(
+        PIO.global_address(PIO.read(PIO.R_DATA_OFFSET), PIO.DATA_SIZE, 0),
+        PIO.global_address(PIO.read(PIO.R_DATA_OFFSET), PIO.DATA_SIZE, PIO.DATA_SIZE),
         mode = display_mode
     )
 def get_program_interface() -> str:
     highlights: dict[int, list[str]] = {
-        (PIO.global_program_address(PIO.MEMORY[PIO.R_PROGRAM_POINTER])): [CS.cHighlight]
+        (global_program_address(PIO.read(PIO.R_PROGRAM_POINTER))): [CS.cHighlight]
     }
     
     for i, label in enumerate(PIKO.labels):
-        label_address: int = PIO.global_program_address(PIKO.labels[label])
+        label_address: int = global_program_address(PIKO.labels[label])
         if label_address not in highlights:
             highlights[label_address] = []
         highlights[label_address].append(CS.cLabels[i % len(CS.cLabels)])
 
-    return get_bytearray_interface(
-        PIO.MEMORY,
-        PIO.global_program_address(0),
-        PIO.global_program_address(PIO.PROGRAM_SIZE),
+    return get_memory_interface(
+        global_program_address(0),
+        global_program_address(0) + PIO.PROGRAM_SIZE,
         mode = 1, # print program in hex mode
         highlights = highlights
     )
@@ -256,7 +259,7 @@ def parse_file(file_name: str, write: bool = True) -> None:
 
 # -- CONSOLE --
 def exec_command(command: str) -> None:
-    global wait_time
+    global wait_time, program_running
     command, *args = command.split()
     if command == "--":
         global running
@@ -277,19 +280,20 @@ def exec_command(command: str) -> None:
         except:
             wait_time = MIN_WAIT_TIME
         parse_file(file_name, "-w" in args)
+        program_running = True
     elif command in ("-k", "--klir"):
         clean_mode: list[str] = ["d", "p", "l"] # default clean mode is cleaning all
         if len(args):
             clean_mode = args
         if "d" in clean_mode:
-            PIO.MEMORY[PIO.R_DATA_OFFSET] = 0
+            PIO.write(PIO.R_DATA_OFFSET, 0)
             for i in range(PIO.DATA_SIZE):
                 PIO.write_data(i, 0)
         if "p" in clean_mode:
-            PIO.MEMORY[PIO.R_PROGRAM_OFFSET] = PIKO.PROGRAM_OFFSET_DEFAULT
+            PIO.write(PIO.R_PROGRAM_OFFSET, PIKO.PROGRAM_OFFSET_DEFAULT)
 
             PIO.set_program_pointer(0)
-            for i in range(PIO.DATA_SIZE):
+            for i in range(PIO.PROGRAM_SIZE):
                 PIO.write_program(0)
                 PIO.increment_program_pointer()
             PIO.set_program_pointer(0)
@@ -302,7 +306,7 @@ def exec_command(command: str) -> None:
             wait_time = MIN_WAIT_TIME
         if not wait_time:
             print(f"Pres \"{stop_key.upper()}\" tu stop")
-        PIO.program_running = True
+        program_running = True
     elif command in ("-p", "--pojnter"):
         address: int = 0
         if len(args):
@@ -359,50 +363,62 @@ def exec_runtime_command(address: int) -> bool:
     return True
 
 def program_update() -> None:
-    # if program is running
-    while PIO.program_running:
-        program_pointer: int = PIO.get_program_pointer()
-
-        PIO.exec_current_instruction()
-        if PIKO.error:
-            PIO.program_running = False
-        elif wait_time:
-            # refresh()
-            time.sleep(wait_time)
+    global program_running
+    if program_running:
+        PIO.executing = True
         
-        if program_pointer in runtime_commands:
-            exec_runtime_command(program_pointer)
-
-        # fetch key to remove it from the buffer
-        # otherwise all of the pressed keys will appear at once after the program halts
-        fetch_key()
-
-        if keyboard.is_pressed(stop_key):
-            PIO.program_running = False
+        use_console_program_execution: bool = len(runtime_commands) > 0
+        t1: int = time.time()
+        if not use_console_program_execution:
+            PIO.exec_program()
+            program_running = False
         else:
-            input_byte: int = 0b00000000
-            for key_code in reversed(input_keys):
-                input_byte = input_byte << 1
-                # if input_key == key_code:
-                if keyboard.is_pressed(key_code):
-                    input_byte = input_byte | 0b00000001
-            try:
-                PIO.MEMORY[input_address] = input_byte
-            except Exception as e:
-                print(input_keys)
-                raise e
-    
-    if len(runtime_commands):
-        runtime_commands.clear()
+            while program_running:
+                program_pointer: int = PIO.get_program_pointer()
+
+                PIO.exec_current_instruction()
+                program_running = PIO.executing
+                
+                if PIKO.error:
+                    program_running = False
+                elif wait_time:
+                    time.sleep(wait_time)
+                
+                if program_pointer in runtime_commands:
+                    exec_runtime_command(program_pointer)
+
+                # fetch key to remove it from the buffer
+                # otherwise all of the pressed keys will appear at once after the program halts
+                fetch_key()
+
+                if keyboard.is_pressed(stop_key):
+                    program_running = False
+                else:
+                    input_byte: int = 0b00000000
+                    for key_code in reversed(input_keys):
+                        input_byte = input_byte << 1
+                        # if input_key == key_code:
+                        if keyboard.is_pressed(key_code):
+                            input_byte = input_byte | 0b00000001
+                    try:
+                        PIO.write(input_address, input_byte)
+                    except Exception as e:
+                        print(input_keys)
+                        raise e
+            runtime_commands.clear()
+        t2: int = time.time()
+        refresh()
+        print(f"Execution time: {t2 - t1}")
+        
 def console_main() -> None:
     global running
 
     while running:
+        refresh()
+
         program_update()
 
         # and this all is live writing and executing the program
-        refresh()
-
         instruction: str = input(">>> ")
         
         if instruction == "" or instruction.isspace():

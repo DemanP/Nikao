@@ -1,0 +1,60 @@
+! Emulator Settings
+.displej 2 ! ASCII display mode
+.input d   ! input for going right (bit 0)
+.input a   ! input for going left (bit 1)
+.input s   ! input for going right (bit 2)
+.input w   ! input for going left (bit 3)
+.input q   ! input for quitting (bit 4)
+
+
+! SETUP
+stor x6F 0 ! position cell
+! tkst x60 WASD Q=quit
+
+loop
+    stor #x6F 0 ! clear previous contents
+
+    kopi x6E x7F ! copy inputs from register F
+    bito x6E b00000001 ! binary and with the copied inputs
+    qump skip_input_right x6E
+        inkr x6F
+    skip_input_right
+    
+    kopi x6E x7F ! copy inputs from register F
+    bito x6E b00000010 ! binary and with the copied inputs
+    qump skip_input_left x6E
+        dekr x6F
+    skip_input_left
+    
+    kopi x6E x7F ! copy inputs from register F
+    bito x6E b00000100 ! binary and with the copied inputs
+    qump skip_input_down x6E
+        stor x6D x10 ! store x10 (length of a row) into x6D
+        add_position
+            inkr x6F ! increment position
+            dekr x6D
+            qump skip_input_down x6D ! jump to skip_input_down if value in cell x6D is 0
+            qump add_position x70 ! jump to add_position if value in register 0 is 0 (which it always is, at least for now)
+    skip_input_down
+    
+    kopi x6E x7F ! copy inputs from register F
+    bito x6E b00001000 ! binary and with the copied inputs
+    qump skip_input_up x6E
+        stor x6D x10 ! store x10 (length of a row) into x6D
+        sub_position
+            dekr x6F ! decrement position
+            dekr x6D
+            qump skip_input_up x6D ! jump to skip_input_down if value in cell x6D is 0
+            qump sub_position x70 ! jump to add_position if value in register 0 is 0 (which it always is, at least for now)
+    skip_input_up
+
+    ! store the "player" value into the current position
+    stor #x6F 64
+    
+
+    kopi x6E x7F ! copy inputs from register F
+    bito x6E b00010000 ! binary and the copied inputs
+    .refrew
+    qump loop x6E
+
+pauz
