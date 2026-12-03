@@ -13,7 +13,7 @@ def load_pyd(pyd_path: str) -> types.ModuleType:
         import pio
         return pio
     return None
-def load_PIO(use_python: bool = False, debug_load: bool = True) -> types.ModuleType | typing.Any:
+def load_PIO(use_python: bool = False, debug_load: bool = True):
     global debug
     debug = debug_load
 
