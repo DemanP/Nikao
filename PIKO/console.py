@@ -308,13 +308,18 @@ def exec_command(command: str) -> None:
             print(f"Pres \"{stop_key.upper()}\" tu stop")
         program_running = True
     elif command in ("-p", "--pojnter"):
+        skip_address: str = '-'
         address: int = 0
         if len(args):
             address_arg: str = args[0]
-            if address_arg in PIKO.labels:
+            if address_arg == skip_address:
+                address = PIO.get_program_pointer()
+            elif address_arg in PIKO.labels:
                 address = PIKO.labels[address_arg]
             else:
                 address = PIKO.get_value(address_arg)
+            if len(args) == 2:
+                PIO.write(PIO.R_PROGRAM_OFFSET, PIKO.get_value(args[1]))
         PIO.set_program_pointer(address)
     elif command in ("-s", "--sejv"):
         file_name: str = args[0]

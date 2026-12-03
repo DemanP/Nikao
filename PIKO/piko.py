@@ -2,7 +2,7 @@ import pio_python
 from typing import Callable
 # import pio_python as PIO
 from pio_loader import load_PIO
-PIO = load_PIO(False)
+PIO = load_PIO(True)
 
 
 # -- EXECUTION --
@@ -168,28 +168,23 @@ def program_to_piko() -> str:
         line: str = ""
         instruction: int = PIO.read_program()
         PIO.increment_program_pointer()
-        # pointer += 1
         instruction_name: str = instruction_names[instruction]
         line += instruction_name
 
-        if instruction_name == "tkst":
-            address: int = PIO.read_program()
-            PIO.increment_program_pointer()
-            # pointer += 1
-            line += ' '+ format_hex(address)
+        # if instruction_name == "tkst":
+        #     address: int = PIO.read_program()
+        #     PIO.increment_program_pointer()
+        #     line += ' '+ format_hex(address)
 
-            text_length: int = PIO.read_program()
-            PIO.increment_program_pointer()
-            # pointer += 1
-            line += ' '
-            for i in range(len(text_length)):
-                char: str = chr(PIO.read_program())
-                PIO.increment_program_pointer()
-                # pointer += 1
-                line += char
-        elif instruction_name == "pauz":
+        #     text_length: int = PIO.read_program()
+        #     PIO.increment_program_pointer()
+        #     line += ' '
+        #     for i in range(len(text_length)):
+        #         char: str = chr(PIO.read_program())
+        #         PIO.increment_program_pointer()
+        #         line += char
+        if instruction_name == "pauz":
             parse = False
-            # pointer = PIO.PROGRAM_SIZE
         else:
             for i in range(MIN_ARGS):
                 arg: int = PIO.read_program()

@@ -17,7 +17,7 @@
 			]
 		},
 		"instructions": {
-			"match": "stor|kopi|tkst|inkr|dekr|bito|bior|bikr|qump|pauz",
+			"match": "(skip|stor|kopi|kpbl|inkr|dekr|adst|sbst|bito|bior|bikr|qump|trns|pauz)[ \r\n]+",
 			"name": "keyword.instruction"
 		},
 		"numbers": {

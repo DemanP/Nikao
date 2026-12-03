@@ -11,7 +11,7 @@ BLOCK_SIZE: int = LINE_SIZE * 7
 MEMORY_SIZE: int = BLOCK_SIZE * (MAX_VALUE + 1)
 MEMORY: bytearray = bytearray(MEMORY_SIZE)
 
-# -- {DATA} and PROGRAM Variables --
+# -- DATA and PROGRAM Variables --
 DATA_SIZE:    int = BLOCK_SIZE
 PROGRAM_SIZE: int = LINE_SIZE * 16
 
@@ -38,25 +38,30 @@ R_F:               int = 0x0F
 MIN_ARGS: int = 2
 
 
-executing: bool = False  # TODO move to flags once flag registry is set
+executing: bool = False  # TODO: move to flags once flag registry is set
 
 instruction_names: dict[int, str] = {
-    0:   "skip",
-    1:   "stor",
-    2:   "kopi",
-    3:   "tkst",
+    0x00: "skip",
+    0x01: "stor",
+    0x02: "kopi",
 
-    5:   "inkr",
-    6:   "dekr",
+    0x03: "kpbl",
+
+    # arithmetic operators
+    0x05: "inkr",
+    0x06: "dekr",
+    0x07: "adst",
+    0x08: "sbst",
 
     # binary operators
-    8:   "bito", # binary and
-    9:   "bior", # binary or
-    10:   "bikr", # binary xor
+    0x0A: "bito", # binary and
+    0x0B: "bior", # binary or
+    0x0C: "bikr", # binary xor
     
-    16:  "qump",
+    0x10: "qump",
+    0x11: "trns",
     
-    255: "pauz"
+    0xFF: "pauz"
 }
 instruction_codes: dict[str, int] = {}
 for i in instruction_names:
@@ -132,8 +137,6 @@ def increment_program_pointer() -> None:
 
 # -- Instruction execution --
 def parse_address(address: int) -> int:
-    # if address & 0b01110000 == 0b01110000: # 7_ and F_
-    #     address = address & 0b10001111  # keeps registry index and index/value bit
     if address & 0b10000000 != 0:
         address = address & 0b01111111
         address = read_data(address)
@@ -144,10 +147,6 @@ def exec_instruction(instruction_code: int, arg0: int, arg1: int) -> None:
     instruction: str = instruction_names[instruction_code]
     address: int = parse_address(arg0)
     
-    # if address >= DATA_SIZE:
-    #     # set_error(f"Ad'res' {address} not alavd. Max ad'res' is {DATA_SIZE - 1}")
-    #     return
-    
     # -- Storing Data --
     if instruction == "stor":
         value: int = arg1
@@ -156,17 +155,23 @@ def exec_instruction(instruction_code: int, arg0: int, arg1: int) -> None:
         copy_from_address: int = parse_address(arg1)
         write_data(address, read_data(copy_from_address))
 
-    # tkst was a temp instruction, it's removed now
-    # elif instruction == "tkst":
-    #     characters: list[int] = args[1:]
-    #     for i in range(len(characters)):
-    #         write_data(address + i, characters[i])
+    elif instruction == "kpbl":
+        for i in range(DATA_SIZE):
+            write(
+                global_address(address, DATA_SIZE, i),
+                read_data(i)
+            )
     
     # -- Value Manipulations --
     elif instruction == "inkr":
         write_data(address, read_data(address) + 1)
     elif instruction == "dekr":
         write_data(address, read_data(address) - 1)
+    elif instruction == "adst":
+        write_data(address, read_data(address) + arg1)
+    elif instruction == "sbst":
+        write_data(address, read_data(address) - arg1)
+
 
     # -- Binary Operations --
     elif instruction == "bito":
@@ -186,7 +191,10 @@ def exec_instruction(instruction_code: int, arg0: int, arg1: int) -> None:
     elif instruction == "qump":
         condition_address: int = parse_address(arg1)
         if not read_data(condition_address):
-            MEMORY[R_PROGRAM_POINTER] = address # jump to the address
+            set_program_pointer(address) # jump to the address
+    elif instruction == "trns":
+        MEMORY[R_PROGRAM_OFFSET] = address # transfer to a different code block
+        set_program_pointer(parse_address(arg1)) # jump to the address
 
     # -- Other --
     elif instruction == "pauz":
@@ -203,26 +211,6 @@ def exec_current_instruction() -> bool:
     increment_program_pointer()
     arg1: int = read_program()
     increment_program_pointer()
-    # args: list[int] = []
-    # try:
-    #     if instruction_names[instruction_code] == "tkst":
-    #         address: int = read_program()
-    #         args.append(address)
-    #         increment_program_pointer()
-
-    #         text_length: int = read_program()
-    #         increment_program_pointer()
-            
-    #         for i in range(text_length):
-    #             args.append(read_program())
-    #             increment_program_pointer()
-    #     else:
-    #         for i in range(MIN_ARGS):
-    #             args.append(read_program())
-    #             increment_program_pointer()
-    # except Exception as e:
-    #     e.add_note(f"Program pointer: {hex(get_program_pointer())}")
-    #     raise e
     
     exec_instruction(instruction_code, arg0, arg1)
     return True

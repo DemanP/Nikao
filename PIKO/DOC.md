@@ -33,14 +33,16 @@ Runtime commands (used inside PIKO code to configure emulator or use it's featur
 .input <key> - add input key (inputs are written as bits into register F)
 .refrew - refresh the console interface
 
-
+-- PIKO --
 PIKO instructions:
+skip                                        = empty instruction that just skips itself, including the 2 unused arguments!!! (so 3 bytes in total)
+
 stor <address> <value>                      = store value in the address
     Example: stor 0 174
 kopi <copy to address> <copy from address>  = copy value from one addres to another
     Example: kopi x00 x7F  ! copies from register F into x00
-tkst <address> <text>                       = store text starting from the address
-    Example: tkst 0 Xelo vorld!
+kpbl <copy to block> <copy from block>  = copy all values from one data block to another
+    Example: kpbl 0 3  ! copies everything from data block 0 to data block 3
 
 inkr <address>                              = increment value in the address
     Example: inkr 0
@@ -48,6 +50,12 @@ inkr <address>                              = increment value in the address
 dekr <address>                              = decrement value in the address
     Example: dekr 0
     174 in address 0 => 173 in address 0
+adst <address> <value>                      = add the given value to the value in the address and save the result into the same address
+    Example: adst x10 112
+    62 in address x10 => 62 + 112 = 174 => 174 in address x10
+sbst <address> <value>                      = subtract the given value from the value in the address and save the result into the same address
+    Example: adst x10 112
+    174 in address x10 => 174 - 112 = 62 => 62 in address x10
 
 bito <address> <value>                      = binary and the value in the address with the given value and store into the address
     Example: bito x00 b00000111
@@ -60,16 +68,22 @@ bikr <address> <value>                      = binary xor the value in the addres
     b11111111 in x00 => b11111110 in x00
 
 qump <program address> <condition address>  = jump to address (move program pointer) if value in condition address is 0
-    Example: qump 3
-    Note: use program interface to get the address or just use labels
+    Example: qump x03 x00
+    0 in x00 => jumps to x03 | 174 in x00 => doesn't jump to x03, does nothing instead
+    *Note: use program interface to get the address or just use labels
+trns <program block> <program address>      = transfer to the given program block(change program offset) and jump to address(move program pointer)
+    Example: trns x02 x10
+    Block x00, pointer xAE => Block x02, pointer x10
+    *Note: 
 
-pauz                                        = pause (halt) the instructions
+pauz                                        = pause (halt) the instructions execution
 
-Use ! symbol for comments.
-Use #<address> to read value (aka use the value from the address).
+PIKO additional info:
+- Use ! symbol for comments.
+- Use #<address> to read value (aka use the value from the address).
     Example: stor #0 174
     62 in address 0 => stor 62 174
-Addresses x7_ are for the registers (xF_ are to use value in the register instead, but it's suggested to use #x7_ instead).
+- Addresses x7_ are for the registers (xF_ are to use value in the register instead, but it's suggested to use #x7_ instead).
 ```
 
 ## NIKAONGO Doc
