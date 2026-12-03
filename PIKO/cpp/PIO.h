@@ -81,4 +81,7 @@ public:
 
     void ExecInstruction(Byte instructionCode, Byte arg0, Byte arg1);
     void ExecCurrentInstruction();
+
+    // test function
+    void FillMemory(Byte value);
 };

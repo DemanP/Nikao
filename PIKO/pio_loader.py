@@ -1,4 +1,4 @@
-import os, sys, types
+import os, sys, types, typing
 sys.path.append(os.path.dirname(__file__))
 
 debug: bool = True
@@ -13,9 +13,14 @@ def load_pyd(pyd_path: str) -> types.ModuleType:
         import pio
         return pio
     return None
-def load_PIO(debug_load: bool = True):
+def load_PIO(use_python: bool = False, debug_load: bool = True) -> types.ModuleType | typing.Any:
     global debug
     debug = debug_load
+
+    if use_python:
+        import pio_python
+        debug_print(f"Imported PIO Python version\n")
+        return pio_python
 
     # -- PIO loading --
     current_dir: str = os.path.dirname(__file__)
@@ -25,13 +30,10 @@ def load_PIO(debug_load: bool = True):
 
     PIO = None
     BLOCKS_COUNT: int = 256
-
+    
     try:
-        # STEP 1. try and load the default version
-        from cpp import pio
-        PIO = pio.PIO(BLOCKS_COUNT)
-        debug_print(f"Default PIO for Python {python_version} is loaded from {cpp_path}\n")
-        
+        assert("Will throw, this is just for syntax highlighting" == 174)
+        from cpp.pio import PIO
     except:
         try:
             # STEP 2. try to load a specific python version

@@ -1,6 +1,5 @@
 #include <pybind11/pybind11.h>
 #include <PIO.h>
-//#include <Player.h>
 
 namespace py = pybind11;
 
@@ -42,5 +41,7 @@ PYBIND11_MODULE(pio, m) {
 		.def_readonly("R_13", &PIO::R_13)
 		.def_readonly("R_14", &PIO::R_14)
 		.def_readonly("R_15", &PIO::R_15)
+
+		.def("fill_memory", &PIO::FillMemory, py::arg("value"))
 	;
 }

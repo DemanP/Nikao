@@ -64,6 +64,8 @@ for i in instruction_names:
 
 
 # -- GENERAL MEMORY Managament --
+def get_memory_size() -> int:
+    return MEMORY_SIZE
 def write(address: int, value: int) -> None:
     MEMORY[address] = value
 def read(address: int) -> int:
@@ -219,3 +221,8 @@ def exec_current_instruction() -> None:
     #     raise e
     
     exec_instruction(instruction_code, arg0, arg1)
+
+# test function
+def fill_memory(value: int) -> None:
+    for i in range(get_memory_size()):
+        write(i, value)

@@ -113,3 +113,10 @@ void PIO::ExecInstruction(Byte instructionCode, Byte arg0, Byte arg1) {
 void PIO::ExecCurrentInstruction() {
 
 }
+
+
+void PIO::FillMemory(Byte value) {
+    for (MemoryAddress i{}; i < _memorySize; ++i) {
+        Write(i, value);
+    }
+}
