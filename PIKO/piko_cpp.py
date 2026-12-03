@@ -1,7 +1,5 @@
-import os, sys
-sys.path.append(os.path.dirname(__file__))
-
-from cpp import pio
+from pio_loader import load_PIO
+PIO = load_PIO()
 
 # test print function
 def print_memory():
@@ -16,8 +14,6 @@ def print_memory():
         print(f"{byte}", end = " ")
         if i % line_length == line_length - 1:
             print()
-
-PIO = pio.PIO(256)
 
 PIO.exec_instruction(0x01, 0, 20) # stor 0 20
 PIO.exec_instruction(0x05, 0, 0)  # inkr 0
