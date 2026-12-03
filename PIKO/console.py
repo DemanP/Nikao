@@ -293,7 +293,7 @@ def exec_command(command: str) -> None:
             PIO.write(PIO.R_PROGRAM_OFFSET, PIKO.PROGRAM_OFFSET_DEFAULT)
 
             PIO.set_program_pointer(0)
-            for i in range(PIO.DATA_SIZE):
+            for i in range(PIO.PROGRAM_SIZE):
                 PIO.write_program(0)
                 PIO.increment_program_pointer()
             PIO.set_program_pointer(0)

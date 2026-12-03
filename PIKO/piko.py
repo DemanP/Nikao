@@ -1,3 +1,4 @@
+import pio_python
 from typing import Callable
 # import pio_python as PIO
 from pio_loader import load_PIO
@@ -20,32 +21,8 @@ MIN_ARGS: int = 2
 # -- INFORMATION --
 error: str = ""
 
-try:
-    instruction_names = PIO.instruction_names
-    instruction_codes = PIO.instruction_codes
-except:
-    instruction_names: dict[int, str] = {
-        0:   "skip",
-        1:   "stor",
-        2:   "kopi",
-        3:   "tkst",
-
-        5:   "inkr",
-        6:   "dekr",
-
-        # binary operators
-        8:   "bito", # binary and
-        9:   "bior", # binary or
-        10:   "bikr", # binary xor
-        
-        16:  "qump",
-        
-        255: "pauz"
-    }
-    instruction_codes: dict[str, int] = {}
-    for i in instruction_names:
-        instruction_codes[instruction_names[i]] = i
-
+instruction_names = pio_python.instruction_names
+instruction_codes = pio_python.instruction_codes
 
 def set_error(error_text: str = "") -> None:
     global error
