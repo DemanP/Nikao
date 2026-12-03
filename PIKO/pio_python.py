@@ -38,7 +38,7 @@ R_F:               int = 0x0F
 MIN_ARGS: int = 2
 
 
-program_running: bool = False  # TODO move to flags once flag registry is set
+executing: bool = False  # TODO move to flags once flag registry is set
 
 instruction_names: dict[int, str] = {
     0:   "skip",
@@ -120,9 +120,9 @@ def read_program() -> int:
 def get_program_pointer() -> int:
     return MEMORY[R_PROGRAM_POINTER]
 def set_program_pointer(address: int) -> None:
-    global program_running
+    global executing
     if address >= PROGRAM_SIZE:
-        program_running = False
+        executing = False
         MEMORY[R_PROGRAM_POINTER] = PROGRAM_SIZE - 1
     else:
         MEMORY[R_PROGRAM_POINTER] = address
@@ -190,9 +190,13 @@ def exec_instruction(instruction_code: int, arg0: int, arg1: int) -> None:
 
     # -- Other --
     elif instruction == "pauz":
-        global program_running
-        program_running = False
-def exec_current_instruction() -> None:
+        global executing
+        executing = False
+def exec_current_instruction() -> bool:
+    global executing
+    if get_program_pointer() + 3 >= PROGRAM_SIZE:
+        executing = False
+        return False
     instruction_code: int = read_program()
     increment_program_pointer()
     arg0: int = read_program()
@@ -221,6 +225,13 @@ def exec_current_instruction() -> None:
     #     raise e
     
     exec_instruction(instruction_code, arg0, arg1)
+    return True
+def exec_program() -> None:
+    global executing
+    executing = True
+    while executing:
+        if not exec_current_instruction():
+            executing = False
 
 # test function
 def fill_memory(value: int) -> None:

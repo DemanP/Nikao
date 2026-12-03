@@ -6,6 +6,7 @@
 typedef uint8_t Byte;
 typedef uint8_t BlockAddress;
 typedef uint32_t MemoryAddress;
+typedef uint16_t Word;
 
 class PIO {
 private:
@@ -49,23 +50,25 @@ public:
     const MemoryAddress R_7               { 0x07 };
     const MemoryAddress R_8               { 0x08 };
     const MemoryAddress R_9               { 0x09 };
-    const MemoryAddress R_10              { 0x10 };
-    const MemoryAddress R_11              { 0x11 };
-    const MemoryAddress R_12              { 0x12 };
-    const MemoryAddress R_13              { 0x13 };
-    const MemoryAddress R_14              { 0x14 };
-    const MemoryAddress R_15              { 0x15 };
+    const MemoryAddress R_A               { 0x0A };
+    const MemoryAddress R_B               { 0x0B };
+    const MemoryAddress R_C               { 0x0C };
+    const MemoryAddress R_D               { 0x0D };
+    const MemoryAddress R_E               { 0x0E };
+    const MemoryAddress R_F               { 0x0F };
 
     // Memory Sizes
     const Byte DATA_SIZE{ _blockSize };
-    const Byte PROGRAM_SIZE{ _maxValue };
+    const Word PROGRAM_SIZE{ _maxValue + 1 };
+
+    bool executing{ false };
 
     PIO(int blocksCount);
     
     MemoryAddress GetMemorySize() const;
 
     // General read/write
-    MemoryAddress GlobalAddress(Byte block, Byte blockSize, BlockAddress localAddress) const;
+    MemoryAddress GlobalAddress(Byte block, Word blockSize, BlockAddress localAddress) const;
     void Write(MemoryAddress address, Byte value);
     Byte Read(MemoryAddress address) const;
 
@@ -73,14 +76,21 @@ public:
     void WriteData(BlockAddress address, Byte value);
     Byte ReadData(BlockAddress address) const;
 
+    // Program read/write
+    void WriteProgram(Byte value);
+    Byte ReadProgram() const;
+
 
     // Program pointer
     void SetProgramPointer(BlockAddress address);
+    BlockAddress GetProgramPointer() const;
     void IncrementProgramPointer();
 
 
     void ExecInstruction(Byte instructionCode, Byte arg0, Byte arg1);
-    void ExecCurrentInstruction();
+    bool ExecCurrentInstruction();
+    void ExecProgram();
+
 
     // test function
     void FillMemory(Byte value);

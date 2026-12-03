@@ -13,7 +13,7 @@ MemoryAddress PIO::GetMemorySize() const {
     return _memorySize;
 }
 
-MemoryAddress PIO::GlobalAddress(Byte block, Byte blockSize, BlockAddress localAddress) const {
+MemoryAddress PIO::GlobalAddress(Byte block, Word blockSize, BlockAddress localAddress) const {
     return static_cast<MemoryAddress>(registersCount + block * blockSize + localAddress);
 }
 
@@ -40,13 +40,25 @@ Byte PIO::ReadData(BlockAddress address) const {
     return Read(GlobalAddress(Read(R_DATA_OFFSET), DATA_SIZE, address));
 }
 
+void PIO::WriteProgram(Byte value) {
+    Write(GlobalAddress(Read(R_PROGRAM_OFFSET), PROGRAM_SIZE, GetProgramPointer()), value);
+}
+Byte PIO::ReadProgram() const {
+    return Read(GlobalAddress(Read(R_PROGRAM_OFFSET), PROGRAM_SIZE, GetProgramPointer()));
+}
+
+
 void PIO::SetProgramPointer(BlockAddress address) {
     if (address >= PROGRAM_SIZE) {
         Write(R_PROGRAM_POINTER, PROGRAM_SIZE - 1);
+        executing = false;
     }
     else {
         Write(R_PROGRAM_POINTER, address);
     }
+}
+BlockAddress PIO::GetProgramPointer() const {
+    return Read(R_PROGRAM_POINTER);
 }
 void PIO::IncrementProgramPointer() {
     SetProgramPointer(Read(R_PROGRAM_POINTER) + 1);
@@ -87,33 +99,54 @@ void PIO::ExecInstruction(Byte instructionCode, Byte arg0, Byte arg1) {
         break;
 
     case Instruction::bito:
-        WriteData(address, arg1 & ReadData(arg1));
+        WriteData(address, arg1 & ReadData(address));
         break;
     case Instruction::bior:
-        WriteData(address, arg1 | ReadData(arg1));
+        WriteData(address, arg1 | ReadData(address));
         break;
     case Instruction::bikr:
-        WriteData(address, arg1 ^ ReadData(arg1));
+        WriteData(address, arg1 ^ ReadData(address));
         break;
 
     case Instruction::qump:
-        Write(R_PROGRAM_POINTER, address);
+        if (ReadData(arg1) == 0) {
+            Write(R_PROGRAM_POINTER, address);
+        }
         break;
 
     case Instruction::pauz:
-        // TODO: make it pauze
+        executing = false;
         break;
 
     default:
         printf("[C++] PIO: Unrecognized instruction {}", instructionCode);
-        // TODO: make execution pauze?
+        executing = false;
         break;
     }
 }
-void PIO::ExecCurrentInstruction() {
+bool PIO::ExecCurrentInstruction() {
+    if (GetProgramPointer() + 3 >= PROGRAM_SIZE) {
+        return false;
+    }
 
+    const Byte instructionCode{ ReadProgram() };
+    IncrementProgramPointer();
+    const Byte arg0{ ReadProgram() };
+    IncrementProgramPointer();
+    const Byte arg1{ ReadProgram() };
+    IncrementProgramPointer();
+    ExecInstruction(instructionCode, arg0, arg1);
+
+    return true;
 }
-
+void PIO::ExecProgram() {
+    executing = true;
+    while (executing) {
+        if (!ExecCurrentInstruction()) {
+            executing = false;
+        }
+    }
+}
 
 void PIO::FillMemory(Byte value) {
     for (MemoryAddress i{}; i < _memorySize; ++i) {

@@ -1,5 +1,8 @@
-import pio as PIO
 from typing import Callable
+# import pio_python as PIO
+from pio_loader import load_PIO
+PIO = load_PIO(False)
+
 
 # -- EXECUTION --
 PROGRAM_OFFSET_DEFAULT: int = 0x10
@@ -12,8 +15,36 @@ VALUE_SYMBOL:   str = "#"
 BINARY_SYMBOL:  str = "b"
 HEX_SYMBOL:     str = "x"
 
+MIN_ARGS: int = 2
+
 # -- INFORMATION --
 error: str = ""
+
+try:
+    instruction_names = PIO.instruction_names
+    instruction_codes = PIO.instruction_codes
+except:
+    instruction_names: dict[int, str] = {
+        0:   "skip",
+        1:   "stor",
+        2:   "kopi",
+        3:   "tkst",
+
+        5:   "inkr",
+        6:   "dekr",
+
+        # binary operators
+        8:   "bito", # binary and
+        9:   "bior", # binary or
+        10:   "bikr", # binary xor
+        
+        16:  "qump",
+        
+        255: "pauz"
+    }
+    instruction_codes: dict[str, int] = {}
+    for i in instruction_names:
+        instruction_codes[instruction_names[i]] = i
 
 
 def set_error(error_text: str = "") -> None:
@@ -48,9 +79,9 @@ def analyze_instruction(instruction: str, address: int) -> tuple[int, bool]:
         codes_count += len(text)
     else:
         codes_count += len(args)
-        codes_count = max(codes_count, 1 + PIO.MIN_ARGS)
+        codes_count = max(codes_count, 1 + MIN_ARGS)
 
-    added_label: bool = instruction_name not in PIO.instruction_codes and instruction_name[0].isalpha() and not len(args)
+    added_label: bool = instruction_name not in instruction_codes and instruction_name[0].isalpha() and not len(args)
     if added_label:
         labels[instruction_name] = address
     
@@ -72,12 +103,12 @@ def parse_instruction(instruction: str, write: bool = True) -> bool:
             arg = str(labels[arg])
         args.append(arg)
     
-    if instruction_name not in PIO.instruction_codes:
+    if instruction_name not in instruction_codes:
         set_error(f"Instrakwn \"{instruction_name}\" not ekzist!")
         return False
 
     # write byte codes for this instruction
-    codes: list[int] = [PIO.instruction_codes[instruction_name]]
+    codes: list[int] = [instruction_codes[instruction_name]]
     if instruction_name == "tkst":
         codes.append(get_value(args[0])) # append the write address
         text: str = " ".join(args[1:])
@@ -94,8 +125,9 @@ def parse_instruction(instruction: str, write: bool = True) -> bool:
             # PIO.write_program(PIO.R_PROGRAM_POINTER, code)
             PIO.write_program(code)
             PIO.increment_program_pointer()
-        if len(codes) - 1 < PIO.MIN_ARGS:
-            PIO.MEMORY[PIO.R_PROGRAM_POINTER] += PIO.MIN_ARGS - len(codes) + 1
+        if len(codes) - 1 < MIN_ARGS:
+            # PIO.MEMORY[PIO.R_PROGRAM_POINTER] += MIN_ARGS - len(codes) + 1
+            PIO.set_program_pointer(PIO.get_program_pointer() + MIN_ARGS - len(codes) + 1)
     
     return True
 def parse_text(text: str, analyze_other: Callable = lambda x, y: True) -> int:
@@ -124,7 +156,7 @@ def parse_text(text: str, analyze_other: Callable = lambda x, y: True) -> int:
         line_index += 1
     PIO.set_program_pointer(program_pointer)
     
-    PIO.program_running = True
+    # PIO.program_running = True
 
     return -1
 def parse_file(file_name: str, show_contents: bool = False) -> None:
@@ -151,8 +183,6 @@ def format_hex(value: int) -> str:
         str_value = VALUE_SYMBOL + str_value
     return str_value
 def program_to_piko() -> str:
-    
-
     parse: bool = True
     code: str = ""
 
@@ -162,7 +192,7 @@ def program_to_piko() -> str:
         instruction: int = PIO.read_program()
         PIO.increment_program_pointer()
         # pointer += 1
-        instruction_name: str = PIO.instruction_names[instruction]
+        instruction_name: str = instruction_names[instruction]
         line += instruction_name
 
         if instruction_name == "tkst":
@@ -184,7 +214,7 @@ def program_to_piko() -> str:
             parse = False
             # pointer = PIO.PROGRAM_SIZE
         else:
-            for i in range(PIO.MIN_ARGS):
+            for i in range(MIN_ARGS):
                 arg: int = PIO.read_program()
                 PIO.increment_program_pointer()
                 # pointer += 1
@@ -196,8 +226,8 @@ def program_to_piko() -> str:
 
 # -- SETUP --
 def setup_PIO() -> None:
-    PIO.MEMORY[PIO.R_DATA_OFFSET] = 0
-    PIO.MEMORY[PIO.R_PROGRAM_OFFSET] = PROGRAM_OFFSET_DEFAULT
-    PIO.MEMORY[PIO.R_PROGRAM_POINTER] = 0
+    PIO.write(PIO.R_DATA_OFFSET, 0)
+    PIO.write(PIO.R_PROGRAM_OFFSET, PROGRAM_OFFSET_DEFAULT)
+    PIO.write(PIO.R_PROGRAM_POINTER, 0)
 def setup() -> None:
     setup_PIO()
