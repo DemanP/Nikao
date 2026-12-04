@@ -13,7 +13,7 @@ stor x65 32 ! <space>
 stor x66 81 ! Q
 
 loop
-    kopi x6E x7F ! copy inputs from register F
+    kopi x6E _F ! copy inputs from register F
     .refrew
     bito x6E b00000001 ! binary and the copied inputs
     qump loop x6E

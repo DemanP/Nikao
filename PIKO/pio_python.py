@@ -7,7 +7,7 @@ It includes execution of instructions written in the program and ability to chan
 # -- MEMORY Variables --
 MAX_VALUE: int = 255
 LINE_SIZE: int = 16
-BLOCK_SIZE: int = LINE_SIZE * 7
+BLOCK_SIZE: int = LINE_SIZE * 16
 BLOCKS_COUNT: int = MAX_VALUE + 1
 MEMORY_SIZE: int = BLOCK_SIZE * BLOCKS_COUNT
 MEMORY: bytearray = bytearray(MEMORY_SIZE)
@@ -37,12 +37,14 @@ R_F:               int = 0x0F
 
 
 MIN_ARGS: int = 2
+MAX_ARGS: int = 2
 
 
 executing: bool = False  # TODO: move to flags once flag registry is set
 
 instruction_names: dict[int, str] = {
     0x00: "skip",
+
     0x01: "stor",
     0x02: "kopi",
 
@@ -61,13 +63,17 @@ instruction_names: dict[int, str] = {
     
     0x10: "qump",
     0x11: "trns",
+
+    0x20: "regi_rv", # store a value to a register
+    0x21: "regi_ar", # store to an address from a register
+    0x22: "regi_rr", # copy to a register from a register
     
     0xFF: "pauz"
 }
 instruction_codes: dict[str, int] = {}
 for i in instruction_names:
     instruction_codes[instruction_names[i]] = i
-
+unmoddable_instruction_codes: str = [0xFF]
 
 # -- GENERAL MEMORY Managament --
 def get_memory_size() -> int:
@@ -88,21 +94,15 @@ def global_data_address(local_address: int) -> int:
     return global_address(MEMORY[R_DATA_OFFSET], DATA_SIZE, local_address)
 def write_data(address: int, value: int) -> None:
     value = value % (MAX_VALUE + 1)
-    if address & 0b01110000 == 0b01110000:
-        address = address & 0b10001111
-        MEMORY[address] = value
-        return
-    elif address >= DATA_SIZE:
-        # set_error(f"Memori ad'res' {address} is tu big, maks memori ad'res' is {MEMORY_SIZE - 1}")
-        return
+    # if address & 0b01110000 == 0b01110000:
+    #     address = address & 0b10001111
+    #     MEMORY[address] = value
+    #     return
     MEMORY[global_data_address(address)] = value
 def read_data(address: int) -> int:
-    if address & 0b01110000 == 0b01110000:
-        address = address & 0b10001111
-        return MEMORY[address]
-    if address >= DATA_SIZE:
-        # set_error(f"Memori ad'res' {address} is tu big, maks memori ad'res' is {MEMORY_SIZE - 1}")
-        return 0
+    # if address & 0b01110000 == 0b01110000:
+    #     address = address & 0b10001111
+    #     return MEMORY[address]
     return MEMORY[global_data_address(address)]
 
 
@@ -142,18 +142,44 @@ def parse_address(address: int) -> int:
         address = address & 0b01111111
         address = read_data(address)
     return address
-# def exec_instruction(instruction_code: int, args: list[int]) -> None:
-def exec_instruction(instruction_code: int, arg0: int, arg1: int) -> None:
-    # store instruction
+def get_instruction_mode(instruction_code: int) -> int:
+    # Bits from the mode indicate which argument is literal and which is reference:
+    # 0 - default, arguemnt is a literal
+    # 1 - argument is a reference, meaning it will use the value from the 
+    MAX_ARGS: int = 2
+    BITS_COUNT: int = 8
+    bit_shift_count: int = BITS_COUNT - MAX_ARGS
+    return instruction_code >> bit_shift_count
+
+def exec_instruction(instruction_code: int, arg0_original: int, arg1_original: int) -> None:
+    global executing
+
+    arg0: int = arg0_original
+    arg1: int = arg1_original
+    # determine referencing mode and change the arguments
+    if instruction_code not in unmoddable_instruction_codes:
+        instruction_mode: int = get_instruction_mode(instruction_code)
+        instruction_code = instruction_code & 0b00111111 # removes the mode from the code
+        
+        if instruction_mode & 0b00000001 != 0:
+            arg0 = read_data(arg0)
+        if instruction_mode & 0b00000010 != 0:
+            arg1 = read_data(arg1)
+
+    if instruction_code not in instruction_names:
+        executing = False
+        return
+    
     instruction: str = instruction_names[instruction_code]
-    address: int = parse_address(arg0)
+    
+    address: int = arg0
     
     # -- Storing Data --
     if instruction == "stor":
         value: int = arg1
         write_data(address, value)
     elif instruction == "kopi":
-        copy_from_address: int = parse_address(arg1)
+        copy_from_address: int = arg1
         write_data(address, read_data(copy_from_address))
 
     elif instruction == "kpbl":
@@ -162,8 +188,29 @@ def exec_instruction(instruction_code: int, arg0: int, arg1: int) -> None:
                 global_address(address, DATA_SIZE, i),
                 read_data(i)
             )
+
+    # -- Special register commands --
+    elif instruction == "regi_rv":
+        address = arg0_original
+        value: int = arg1
+        if instruction_mode & 0b00000010 != 0:
+            value = read_data(arg1_original)
+        if instruction_mode & 0b00000001 != 0:
+            address = read(arg0_original)
+            write_data(address, value)
+        else:
+            write(address, value)
+    elif instruction == "regi_ar":
+        if instruction_mode & 0b00000001 != 0:
+            address = read_data(arg0_original)
+        value: int = arg1_original
+        if instruction_mode & 0b00000010 != 0:
+            value = read(value)
+        write_data(address, value)
+    elif instruction == "regi_rr":
+        write(address, value)
     
-    # -- Value Manipulations --
+    # -- Arithmetic Operations --
     elif instruction == "inkr":
         write_data(address, read_data(address) + 1)
     elif instruction == "dekr":
@@ -190,16 +237,15 @@ def exec_instruction(instruction_code: int, arg0: int, arg1: int) -> None:
     
     # -- Addresses --
     elif instruction == "qump":
-        condition_address: int = parse_address(arg1)
+        condition_address: int = arg1
         if not read_data(condition_address):
             set_program_pointer(address) # jump to the address
     elif instruction == "trns":
         MEMORY[R_PROGRAM_OFFSET] = address # transfer to a different code block
-        set_program_pointer(parse_address(arg1)) # jump to the address
+        set_program_pointer(arg1) # jump to the address
 
     # -- Other --
     elif instruction == "pauz":
-        global executing
         executing = False
 def exec_current_instruction() -> bool:
     global executing

@@ -1,6 +1,7 @@
 # Suggestions
 
 [+] - suggestion was completed
+[*] - WIP
 
 ## PIO suggestions
 
@@ -8,7 +9,7 @@
 
 [+] Transfer - jump that also changes the code offset.
 
-Logical operations - take (not uses only 1) 2 datapointer values, do logical operations on them, save result to first datapointer. Never working with constants.
+[*] Logical operations - take (not uses only 1) 2 datapointer values, do logical operations on them, save result to first datapointer. Never working with constants.
 
 Interrupt (outside command) - if at any point registry _8 is not x00, program stops before doing next function, and [looks what to do depending on value received] doesn't do anything, because no interruption table stuff implemented yet.
 

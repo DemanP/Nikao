@@ -8,49 +8,61 @@
 
 
 ! SETUP
-stor x6F 0 ! position cell
+! *NOTE: Data block 0 is used for variables, while 1 is used as a display
+stor x00 0 ! position cell
 
 loop
-    stor #x6F 0 ! clear previous contents
+    stor _E #x00 ! copy the position value into register E to hold a value while switching data blocks
+    stor _5 1 ! change the data block to 1
+    stor #_E 0 ! clear previous contents
+    stor _5 0 ! change the data block back to 0
 
     ! movement right
-    kopi x6E x7F ! copy inputs from register F
-    bito x6E b00000001 ! binary and with the copied inputs
-    qump skip_input_right x6E
-        inkr x6F
+    stor x01 _F ! copy inputs from register F
+    bito x01 b00000001 ! binary and with the copied inputs
+    qump skip_input_right x01
+        inkr x00
     skip_input_right
     
     ! movement left
-    kopi x6E x7F ! copy inputs from register F
-    bito x6E b00000010 ! binary and with the copied inputs
-    qump skip_input_left x6E
-        dekr x6F
+    stor x01 _F ! copy inputs from register F
+    bito x01 b00000010 ! binary and with the copied inputs
+    qump skip_input_left x01
+        dekr x00
     skip_input_left
     
     ! movement down
-    kopi x6E x7F ! copy inputs from register F
-    bito x6E b00000100 ! binary and with the copied inputs
-    qump skip_input_down x6E
-        adst x6F x10
+    stor x01 _F ! copy inputs from register F
+    bito x01 b00000100 ! binary and with the copied inputs
+    qump skip_input_down x01
+        adst x00 x10
     skip_input_down
     
     ! movement up
-    kopi x6E x7F ! copy inputs from register F
-    bito x6E b00001000 ! binary and with the copied inputs
-    qump skip_input_up x6E
-        sbst x6F x10
+    stor x01 _F ! copy inputs from register F
+    bito x01 b00001000 ! binary and with the copied inputs
+    qump skip_input_up x01
+        sbst x00 x10
     skip_input_up
 
-    ! store the "player" value into the current position
-    stor #x6F 64
+
+    ! "Drawing"
+    stor _E #x00 ! copy the position value into register E to hold a value while switching data blocks
+    stor _5 1 ! change the data block to 1
+
+    stor #_E 64 ! store the "player" value into the current position
+    
+    .refrew ! refresh at the end of the loop
+    skip ! .refrew executes after the instruction below (ik its weird), so an empty instruction
+
+    stor _5 0 ! change the data block back to 0
     
 
     ! detect the quit input
-    kopi x6E x7F ! copy inputs from register F
-    bito x6E b00010000 ! binary and the copied inputs
+    stor x01 _F ! copy inputs from register F
+    bito x01 b00010000 ! binary and the copied inputs
 
-    .refrew ! refresh at the end of the loop
 
-    qump loop x6E ! check if x6E is 0, if yes, quit wasn't pressed, so jump to loop
+    qump loop x01 ! check if x01 is 0, if yes, quit wasn't pressed, so jump to loop
 
 pauz

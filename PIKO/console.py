@@ -73,7 +73,7 @@ running: bool = True
 MIN_WAIT_TIME: float = 1 / 60
 wait_time: float = MIN_WAIT_TIME
 
-input_address: int = PIO.R_F
+R_INPUT: int = PIO.R_F
 input_keys: list[str] = []
 
 runtime_commands: dict[int, list[str]] = {}
@@ -137,15 +137,15 @@ def refresh() -> None:
     data_interface += f"[Displej mod: {display_mode_names[display_mode]}]\n"
     data_interface += get_data_interface()
     data_help: str =\
-f'''{CS.cKeyword}{hotkey_decr_data_offset}{CS.cReset} - decrement data offset
-{CS.cKeyword}{hotkey_incr_data_offset}{CS.cReset} - increment data offset'''
+f'''{CS.cKeyword}{hotkey_decr_data_offset}{CS.cReset} - dekrement data ofset
+{CS.cKeyword}{hotkey_incr_data_offset}{CS.cReset} - inkrement data ofset'''
 
     program_interface: str = ""
     program_interface += f"[PROGRAM BLOK | {PIO.read(PIO.R_PROGRAM_OFFSET)} ofset | {PIO.PROGRAM_SIZE} ty byt]\n"
     program_interface += get_program_interface()
     program_help: str =\
-f'''{CS.cKeyword}{hotkey_decr_program_offset}{CS.cReset} - decrement program offset
-{CS.cKeyword}{hotkey_incr_program_offset}{CS.cReset} - increment program offset'''
+f'''{CS.cKeyword}{hotkey_decr_program_offset}{CS.cReset} - dekrement program ofset
+{CS.cKeyword}{hotkey_incr_program_offset}{CS.cReset} - inkrement program ofset'''
 
     print(combine_text_horizontally(
         registers_interface + data_interface,
@@ -181,7 +181,7 @@ def get_memory_interface(start: int, end: int, mode: int = 0, highlights: dict[i
     value_width: int = 4
     if mode == 2:
         value_width = 1
-        # line_length *= 2
+        line_length *= 2
     line: str = "─" * line_length * value_width
 
     start_line: bool = True
@@ -428,7 +428,7 @@ def program_update() -> None:
                         if keyboard.is_pressed(key_code):
                             input_byte = input_byte | 0b00000001
                     try:
-                        PIO.write(input_address, input_byte)
+                        PIO.write(R_INPUT, input_byte)
                     except Exception as e:
                         print(input_keys)
                         raise e

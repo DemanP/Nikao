@@ -11,18 +11,26 @@ PROGRAM_OFFSET_DEFAULT: int = 0x10
 labels: dict[str, int] = {}
 
 # -- SYNTAX --
-COMMENT_SYMBOL: str = "!"
-VALUE_SYMBOL:   str = "#"
-BINARY_SYMBOL:  str = "b"
-HEX_SYMBOL:     str = "x"
+COMMENT_SYMBOL:  str = "!"
+VALUE_SYMBOL:    str = "#"
+REGISTER_SYMBOL: str = "_"
+BINARY_SYMBOL:   str = "b"
+HEX_SYMBOL:      str = "x"
 
-MIN_ARGS: int = 2
+MIN_ARGS: int = pio_python.MIN_ARGS
+MAX_ARGS: int = pio_python.MAX_ARGS
+
+instruction_names_full: dict[int, str] = pio_python.instruction_names
+instruction_codes_full: dict[str, int] = pio_python.instruction_codes
+instruction_names: dict[int, str] = instruction_names_full.copy()
+instruction_codes: dict[str, int] = instruction_codes_full.copy()
+# remove "regi" instruction as its just a pure PIO instruction
+# and PIKO uses stor _X -- instead
+instruction_names.pop(instruction_codes.get("regi", -1), "")
+instruction_codes.pop("regi", "")
 
 # -- INFORMATION --
 error: str = ""
-
-instruction_names = pio_python.instruction_names
-instruction_codes = pio_python.instruction_codes
 
 def set_error(error_text: str = "") -> None:
     global error
@@ -30,23 +38,38 @@ def set_error(error_text: str = "") -> None:
 
 # -- PARSING PIKO --
 def get_value(code: str) -> int:
-    if code.startswith(VALUE_SYMBOL):
-        code = code[1:]
-        return get_value(code) | 0b10000000
-        # return read_memory(get_value(code))
     if code.startswith(HEX_SYMBOL):
         code = code.removeprefix(HEX_SYMBOL)
         return int(code, 16)
     elif code.startswith(BINARY_SYMBOL):
         code = code.removeprefix(BINARY_SYMBOL)
         return int(code, 2)
+    elif not code.isnumeric():
+        arg_error: str = f"Argument typ \"{code}\" not eksist"
+        if code.startswith("0x"):
+            arg_error += f", ju min \"x{code.removeprefix("0x")}\"?"
+        elif code.startswith("0b"):
+            arg_error += f", ju min \"b{code.removeprefix("0b")}\"?"
+        set_error(arg_error)
+        return -1
     return int(code)
+def is_referencing(arg: str) -> bool:
+    return arg.startswith(VALUE_SYMBOL)
+def unreference(arg: str) -> str:
+    return arg.removeprefix(VALUE_SYMBOL)
+def is_register(arg: str) -> bool:
+    return arg.startswith(REGISTER_SYMBOL)
+def unregister(arg: str) -> str:
+    return HEX_SYMBOL + arg.removeprefix(REGISTER_SYMBOL)
 
 def remove_comment(line: str) -> str:
     a = line.split(COMMENT_SYMBOL)
     return a[0]
 def analyze_instruction(instruction: str, address: int) -> tuple[int, bool]:
     instruction_name, *args = instruction.split()
+
+    if len(args) > MAX_ARGS:
+        set_error(f"Maks ty argument is {MAX_ARGS}")
 
     # write byte codes for this instruction
     codes_count: int = 1
@@ -83,18 +106,43 @@ def parse_instruction(instruction: str, write: bool = True) -> bool:
     if instruction_name not in instruction_codes:
         set_error(f"Instrakwn \"{instruction_name}\" not ekzist!")
         return False
+    instruction_code: int = instruction_codes[instruction_name]
 
     # write byte codes for this instruction
-    codes: list[int] = [instruction_codes[instruction_name]]
-    if instruction_name == "tkst":
-        codes.append(get_value(args[0])) # append the write address
-        text: str = " ".join(args[1:])
-        codes.append(len(text)) # append text length
-        for char in text:
-            codes.append(ord(char))
-    else:
+    codes: list[int] = []
+    mode_mask: int = 0b00000000
+
+    register_instruction: bool = False
+    for i, arg in enumerate(args):
+        mode_mask = mode_mask >> 1
+        if is_referencing(arg):
+            mode_mask = mode_mask | 0b10000000
+            arg = unreference(arg)
+        if is_register(arg):
+            register_instruction = True
+        args[i] = arg
+    if not register_instruction:
         for arg in args:
-            codes.append(get_value(arg))
+            value: int = get_value(arg)
+            if value < 0:
+                return False
+            codes.append(value)
+    else:
+        arg0: str = args[0]
+        arg1: str = args[1]
+        if is_register(arg0) and is_register(arg1):
+            instruction_code = instruction_codes_full["regi_rr"]
+            arg0 = unregister(arg0)
+            arg1 = unregister(arg1)
+        elif is_register(arg0):
+            instruction_code = instruction_codes_full["regi_rv"]
+            arg0 = unregister(arg0)
+        elif is_register(arg1):
+            instruction_code = instruction_codes_full["regi_ar"]
+            arg1 = unregister(arg1)
+        codes.append(get_value(arg0))
+        codes.append(get_value(arg1))
+    codes.insert(0, instruction_code | mode_mask) # insert the instruction name before the codes
 
     if write:
         # write byte codes into program memory
