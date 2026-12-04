@@ -1,4 +1,4 @@
-import os, sys, types, typing
+import os, sys, types
 sys.path.append(os.path.dirname(__file__))
 
 debug: bool = True
@@ -54,9 +54,6 @@ def load_PIO(use_python: bool = False, debug_load: bool = True):
                 debug_print(f"Generated PIO for Python {python_version}")
 
                 dll_path: str = cpp_path + "pio" + python_version_combined
-                # if os.path.exists(dll_path):
-                #     sys.path.insert(0, dll_path)
-                #     import pio
                 pio: types.ModuleType = load_pyd(dll_path)
                 if pio:
                     PIO = pio.PIO(BLOCKS_COUNT)

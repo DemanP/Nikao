@@ -1,5 +1,4 @@
 import piko as PIKO
-# import pio_python as PIO
 from piko import PIO
 import colors as CS
 import os, sys, time, msvcrt, textwrap, keyboard
@@ -81,6 +80,16 @@ runtime_commands: dict[int, list[str]] = {}
 
 program_running: bool = False
 
+ignore_input: bool = False
+waiting_for_console_input: bool = False
+
+# -- HOTKEYS --
+hotkey_decr_data_offset:    str = "Ctrl+A"
+hotkey_incr_data_offset:    str = "Ctrl+D"
+hotkey_decr_program_offset: str = "Alt+A"
+hotkey_incr_program_offset: str = "Alt+D"
+
+
 LINE_SIZE: int = 16
 
 # -- ADITIONAL MEMORY READING --
@@ -114,6 +123,8 @@ def combine_text_horizontally(left: str, right: str, left_max_length: int) -> st
     return combined
 
 def refresh() -> None:
+    MARGIN: int = (LINE_SIZE + 4) * 4
+
     clear_screen()
     print("-- PIKO Emulejwn --")
 
@@ -125,15 +136,26 @@ def refresh() -> None:
     data_interface += f"[DATA BLOK | {PIO.read(PIO.R_DATA_OFFSET)} ofset | {PIO.DATA_SIZE} ty byt]"
     data_interface += f"[Displej mod: {display_mode_names[display_mode]}]\n"
     data_interface += get_data_interface()
+    data_help: str =\
+f'''{CS.cKeyword}{hotkey_decr_data_offset}{CS.cReset} - decrement data offset
+{CS.cKeyword}{hotkey_incr_data_offset}{CS.cReset} - increment data offset'''
 
     program_interface: str = ""
     program_interface += f"[PROGRAM BLOK | {PIO.read(PIO.R_PROGRAM_OFFSET)} ofset | {PIO.PROGRAM_SIZE} ty byt]\n"
     program_interface += get_program_interface()
+    program_help: str =\
+f'''{CS.cKeyword}{hotkey_decr_program_offset}{CS.cReset} - decrement program offset
+{CS.cKeyword}{hotkey_incr_program_offset}{CS.cReset} - increment program offset'''
 
     print(combine_text_horizontally(
         registers_interface + data_interface,
         program_interface,
-        (LINE_SIZE + 4) * 4
+        MARGIN
+    ))
+    print(combine_text_horizontally(
+        data_help,
+        program_help,
+        MARGIN
     ))
 
     if len(PIKO.labels):
@@ -414,35 +436,71 @@ def program_update() -> None:
         t2: int = time.time()
         refresh()
         print(f"Execution time: {t2 - t1}")
+
+def process_console_input() -> None:
+    global waiting_for_console_input, ignore_input
+    waiting_for_console_input = True
+
+    instruction: str = input(">>> ")
+
+    waiting_for_console_input = False
+    if ignore_input:
+        ignore_input = False
+        return
+
+    if instruction == "" or instruction.isspace():
+        PIO.exec_current_instruction()
+    elif instruction.startswith("-"):
+        exec_command(instruction)
+    else:
+        _, added_label = PIKO.analyze_instruction(instruction, PIO.get_program_pointer())
+        if added_label:
+            return
         
+        program_pointer: int = PIO.get_program_pointer()
+        parse_result: bool = PIKO.parse_instruction(instruction)
+        PIO.set_program_pointer(program_pointer)
+
+        if parse_result:
+            PIO.exec_current_instruction()
+def interrupt_console_input() -> None:
+    global ignore_input
+
+    fetch_key() # eat the key
+
+    ignore_input = True
+    keyboard.press("enter")
 def console_main() -> None:
+    def move_data_offset(offset: int) -> None:
+        max_blocks: int = PIO.get_memory_size() // PIO.DATA_SIZE - 2
+        new_block: int = max(0, min(PIO.read(PIO.R_DATA_OFFSET) + offset, max_blocks))
+        PIO.write(PIO.R_DATA_OFFSET, new_block)
+
+        interrupt_console_input()
+    def move_program_offset(offset: int) -> None:
+        max_blocks: int = PIO.get_memory_size() // PIO.PROGRAM_SIZE - 2
+        new_block: int = max(0, min(PIO.read(PIO.R_PROGRAM_OFFSET) + offset, max_blocks))
+        PIO.write(PIO.R_PROGRAM_OFFSET, new_block)
+
+        interrupt_console_input()
+
     global running
 
+    keyboard.add_hotkey(hotkey_decr_data_offset, lambda: move_data_offset(-1))
+    keyboard.add_hotkey(hotkey_incr_data_offset, lambda: move_data_offset(1))
+    keyboard.add_hotkey(hotkey_decr_program_offset, lambda: move_program_offset(-1))
+    keyboard.add_hotkey(hotkey_incr_program_offset, lambda: move_program_offset(1))
+
     while running:
+        if waiting_for_console_input:
+            continue
+        
         refresh()
 
         program_update()
 
-        # and this all is live writing and executing the program
-        instruction: str = input(">>> ")
+        process_console_input()
         
-        if instruction == "" or instruction.isspace():
-            PIO.exec_current_instruction()
-            # PIO.program_write_pointer = PIO.R_PROGRAM_POINTER
-        elif instruction.startswith("-"):
-            exec_command(instruction)
-        else:
-            _, added_label = PIKO.analyze_instruction(instruction, PIO.get_program_pointer())
-            if added_label:
-                continue
-
-            program_pointer: int = PIO.get_program_pointer()
-            parse_result: bool = PIKO.parse_instruction(instruction)
-            PIO.set_program_pointer(program_pointer)
-
-            if parse_result:
-                PIO.exec_current_instruction()
-
 def setup() -> None:
     # set current working directory to the directory of the console file
     os.chdir(os.path.dirname(os.path.abspath(__file__)))

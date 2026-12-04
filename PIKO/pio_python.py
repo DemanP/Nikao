@@ -8,7 +8,8 @@ It includes execution of instructions written in the program and ability to chan
 MAX_VALUE: int = 255
 LINE_SIZE: int = 16
 BLOCK_SIZE: int = LINE_SIZE * 7
-MEMORY_SIZE: int = BLOCK_SIZE * (MAX_VALUE + 1)
+BLOCKS_COUNT: int = MAX_VALUE + 1
+MEMORY_SIZE: int = BLOCK_SIZE * BLOCKS_COUNT
 MEMORY: bytearray = bytearray(MEMORY_SIZE)
 
 # -- DATA and PROGRAM Variables --
